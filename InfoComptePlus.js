@@ -1643,6 +1643,37 @@ if (document.readyState === "loading") {
     gap: "6px"
   });
 
+  const pageSourceLink = document.createElement("a");
+  pageSourceLink.href = "#";
+  pageSourceLink.textContent = "Télécharger le HTML";
+  Object.assign(pageSourceLink.style, {
+    display: "block",
+    marginBottom: "6px",
+    color: "#8cf",
+    cursor: "pointer"
+  });
+  pageSourceLink.addEventListener("click", event => {
+    event.preventDefault();
+
+    const pageName = new URLSearchParams(window.location.search).get("page") || "unknown";
+    const safePageName = pageName.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_");
+    const doctype = document.doctype
+      ? new XMLSerializer().serializeToString(document.doctype) + "\n"
+      : "";
+    const pageSource = doctype + document.documentElement.outerHTML;
+    const fileUrl = URL.createObjectURL(
+      new Blob([pageSource], { type: "text/html;charset=utf-8" })
+    );
+    const downloadLink = document.createElement("a");
+
+    downloadLink.href = fileUrl;
+    downloadLink.download = `OGPageSource_${safePageName}.html`;
+    document.body.appendChild(downloadLink);
+    downloadLink.click();
+    downloadLink.remove();
+    setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+  });
+
   const toggle = document.createElement("input");
   toggle.type = "checkbox";
   toggle.checked = enabled;
@@ -1679,7 +1710,7 @@ if (document.readyState === "loading") {
     lineHeight: "1.6"
   });
 
-  panel.append(header, fleetButton, fleetDetails);
+  panel.append(pageSourceLink, header, fleetButton, fleetDetails);
   document.body.appendChild(panel);
 
   // Vérifie si le compte à rebours est terminé
