@@ -1572,12 +1572,13 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.9";
-  const SCRIPT_VERSION_DATE = "06/12/2026 22:17";
+  const SCRIPT_VERSION = "1.0.10";
+  const SCRIPT_VERSION_DATE = "06/12/2026 22:22";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
   const ACTIVITY_MIN_DELAY_STORAGE_KEY = "apiMonitorActivityMinDelay";
+  const SCAN_SYSTEM_ONE_STORAGE_KEY = "apiMonitorScanSystemOne";
   const DEFAULT_ACTIVITY_MIN_DELAY = 200;
   const MAX_ACTIVITY_MIN_DELAY = 2147483147;
   const IDLE_DELAY = 2000;
@@ -1842,7 +1843,17 @@ if (document.readyState === "loading") {
         showNotification("Impossible de trouver le menu Galaxy.", "error", "Scan");
         return;
       }
+      try {
+        sessionStorage.setItem(SCAN_SYSTEM_ONE_STORAGE_KEY, "true");
+      } catch (error) {
+        console.error("Impossible de mémoriser la navigation Scan vers le système 1.", error);
+        showNotification("Impossible de préparer la navigation Scan vers le système 1.", "error", "Scan");
+        return;
+      }
       galaxyLink.click();
+      if (document.querySelector('form[name="galaform"] #system_input')) {
+        setTimeout(() => submitScanSystemOne(), 150);
+      }
     }, delay);
   });
 
@@ -2795,6 +2806,53 @@ if (document.readyState === "loading") {
     }
   };
 
+  function submitScanSystemOne(retries = 100) {
+    let scanRequested;
+    try {
+      scanRequested = sessionStorage.getItem(SCAN_SYSTEM_ONE_STORAGE_KEY) === "true";
+    } catch (error) {
+      console.error("Impossible de vérifier la navigation Scan en attente.", error);
+      showNotification("Impossible de vérifier la navigation Scan en attente.", "error", "Scan");
+      return;
+    }
+    if (!scanRequested) return;
+
+    const form = document.querySelector('form[name="galaform"]');
+    const systemInput = form && form.querySelector("#system_input");
+    if (!form || !systemInput) {
+      if (retries > 0) {
+        setTimeout(() => submitScanSystemOne(retries - 1), 100);
+        return;
+      }
+      sessionStorage.removeItem(SCAN_SYSTEM_ONE_STORAGE_KEY);
+      console.error("Formulaire Galaxy ou champ system_input introuvable.");
+      showNotification("Impossible de trouver le champ système du formulaire Galaxy.", "error", "Scan");
+      return;
+    }
+
+    systemInput.value = "1";
+    systemInput.dispatchEvent(new Event("input", { bubbles: true }));
+    systemInput.dispatchEvent(new Event("change", { bubbles: true }));
+    systemInput.focus();
+
+    try {
+      sessionStorage.removeItem(SCAN_SYSTEM_ONE_STORAGE_KEY);
+    } catch (error) {
+      console.error("Impossible d'effacer l'indicateur de navigation Scan.", error);
+      showNotification("Impossible de terminer la navigation Scan.", "error", "Scan");
+      return;
+    }
+
+    if (typeof window.submitForm === "function") {
+      window.submitForm();
+    } else if (typeof form.requestSubmit === "function") {
+      form.requestSubmit();
+    } else {
+      console.error("Aucun mécanisme d'envoi disponible pour le formulaire Galaxy.");
+      showNotification("Impossible d'envoyer le formulaire Galaxy avec le système 1.", "error", "Scan");
+    }
+  }
+
   let activityRunId = 0;
   let activityTimer = null;
   let activityTimerResolve = null;
@@ -3026,6 +3084,7 @@ if (document.readyState === "loading") {
     activityToggle.checked = true;
     runActivityStep();
   }
+  submitScanSystemOne();
 
   // Déplier / replier les détails
   fleetButton.addEventListener("click", () => {
