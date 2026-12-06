@@ -1572,6 +1572,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
+  const SCRIPT_VERSION = "1.0.0";
+  const SCRIPT_VERSION_DATE = "06/12/2026 19:14";
   const STORAGE_KEY = "apiMonitorEnabled";
   const IDLE_DELAY = 2000;
   const FLEET_REFRESH_INTERVAL = 5793;
@@ -1592,6 +1594,7 @@ if (document.readyState === "loading") {
 
   let enabled = localStorage.getItem(STORAGE_KEY) !== "false";
   let pending = 0;
+  let pageRequestsPending = 0;
   let ok = 0;
   let ko = 0;
   let generation = 0;
@@ -1619,7 +1622,8 @@ if (document.readyState === "loading") {
   Object.assign(panel.style, {
     position: "fixed",
     top: "10px",
-    left: "10px",
+    right: "10px",
+    display: enabled ? "block" : "none",
     zIndex: "999999",
     background: "#222",
     color: "#fff",
@@ -1627,12 +1631,14 @@ if (document.readyState === "loading") {
     boxSizing: "border-box",
     borderRadius: "6px",
     font: "12px Arial, sans-serif",
-    width: "300px",
+    width: "150px",
     maxWidth: "95vw",
     maxHeight: "85vh",
     overflowY: "auto",
     boxShadow: "0 2px 8px rgba(0,0,0,.4)"
   });
+  panel.style.setProperty("width", "150px", "important");
+  panel.style.setProperty("min-width", "150px", "important");
 
   // En-tête : activation + statut API
   const header = document.createElement("div");
@@ -1643,35 +1649,66 @@ if (document.readyState === "loading") {
     gap: "6px"
   });
 
+  const versionLabel = document.createElement("div");
+  versionLabel.textContent = `Version ${SCRIPT_VERSION} - ${SCRIPT_VERSION_DATE}`;
+  Object.assign(versionLabel.style, {
+    marginBottom: "4px",
+    color: "#aaa",
+    font: "9px Arial, sans-serif"
+  });
+
   const pageSourceLink = document.createElement("a");
   pageSourceLink.href = "#";
-  pageSourceLink.textContent = "Télécharger le HTML";
+  pageSourceLink.textContent = "Enregistrer la page HTML";
   Object.assign(pageSourceLink.style, {
     display: "block",
     marginBottom: "6px",
     color: "#8cf",
     cursor: "pointer"
   });
-  pageSourceLink.addEventListener("click", event => {
+  pageSourceLink.addEventListener("click", async event => {
     event.preventDefault();
 
-    const pageName = new URLSearchParams(window.location.search).get("page") || "unknown";
-    const safePageName = pageName.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_");
-    const doctype = document.doctype
-      ? new XMLSerializer().serializeToString(document.doctype) + "\n"
-      : "";
-    const pageSource = doctype + document.documentElement.outerHTML;
-    const fileUrl = URL.createObjectURL(
-      new Blob([pageSource], { type: "text/html;charset=utf-8" })
-    );
-    const downloadLink = document.createElement("a");
+    if (pageSourceLink.dataset.generating === "true") return;
+    pageSourceLink.dataset.generating = "true";
+    pageSourceLink.textContent = "Attente des chargements...";
 
-    downloadLink.href = fileUrl;
-    downloadLink.download = `OGPageSource_${safePageName}.html`;
-    document.body.appendChild(downloadLink);
-    downloadLink.click();
-    downloadLink.remove();
-    setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+    try {
+      while (true) {
+        if (pageRequestsPending > 0) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+          continue;
+        }
+
+        await new Promise(resolve => setTimeout(resolve, IDLE_DELAY));
+        if (pageRequestsPending === 0) break;
+      }
+
+      const pageParameters = new URLSearchParams(window.location.search);
+      const pageName = pageParameters.get("component") || pageParameters.get("page") || "unknown";
+      const safePageName = pageName.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_");
+      const doctype = document.doctype
+        ? new XMLSerializer().serializeToString(document.doctype) + "\n"
+        : "";
+      const pageSource = doctype + document.documentElement.outerHTML;
+      const fileUrl = URL.createObjectURL(
+        new Blob([pageSource], { type: "text/html;charset=utf-8" })
+      );
+      const downloadLink = document.createElement("a");
+
+      downloadLink.href = fileUrl;
+      downloadLink.download = `OGInfoCompte_${safePageName}.html`;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+    } catch (error) {
+      console.error("Impossible de générer le fichier HTML de la page.", error);
+      window.alert("Impossible de générer le fichier HTML de la page.");
+    } finally {
+      delete pageSourceLink.dataset.generating;
+      pageSourceLink.textContent = "Enregistrer la page HTML";
+    }
   });
 
   const toggle = document.createElement("input");
@@ -1710,8 +1747,19 @@ if (document.readyState === "loading") {
     lineHeight: "1.6"
   });
 
-  panel.append(pageSourceLink, header, fleetButton, fleetDetails);
+  panel.append(versionLabel, pageSourceLink, header, fleetButton, fleetDetails);
   document.body.appendChild(panel);
+
+  window.addEventListener("keydown", event => {
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key.toLowerCase() !== "o") return;
+
+    const target = event.target;
+    if (target instanceof Element
+        && (target.matches("input, textarea, select") || target.isContentEditable)) return;
+
+    panel.style.display = panel.style.display === "none" ? "block" : "none";
+  });
 
   // Vérifie si le compte à rebours est terminé
   function isFleetDone(fleet) {
@@ -2449,6 +2497,7 @@ if (document.readyState === "loading") {
 
   // Début d'une requête
   function startRequest() {
+    pageRequestsPending++;
     if (!enabled) return null;
 
     clearTimeout(idleTimer);
@@ -2467,6 +2516,7 @@ if (document.readyState === "loading") {
 
   // Fin d'une requête
   function finishRequest(success, trackedGeneration) {
+    pageRequestsPending = Math.max(0, pageRequestsPending - 1);
     if (trackedGeneration === null) return;
     if (trackedGeneration !== generation) return;
     if (!enabled) return;
@@ -2528,14 +2578,12 @@ if (document.readyState === "loading") {
   XMLHttpRequest.prototype.send = function (...args) {
     const trackedGeneration = startRequest();
 
-    if (trackedGeneration !== null) {
-      this.addEventListener("loadend", () => {
-        const success =
-          this.status >= 200 && this.status < 400;
+    this.addEventListener("loadend", () => {
+      const success =
+        this.status >= 200 && this.status < 400;
 
-        finishRequest(success, trackedGeneration);
-      }, { once: true });
-    }
+      finishRequest(success, trackedGeneration);
+    }, { once: true });
 
     try {
       return originalXHRSend.apply(this, args);
@@ -2554,6 +2602,7 @@ if (document.readyState === "loading") {
   // Activation / désactivation
   toggle.addEventListener("change", () => {
     enabled = toggle.checked;
+    panel.style.display = enabled ? "block" : "none";
 
     localStorage.setItem(
       STORAGE_KEY,
