@@ -1572,8 +1572,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.8";
-  const SCRIPT_VERSION_DATE = "06/12/2026 21:11";
+  const SCRIPT_VERSION = "1.0.9";
+  const SCRIPT_VERSION_DATE = "06/12/2026 22:17";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
@@ -1772,6 +1772,80 @@ if (document.readyState === "loading") {
     document.createTextNode(")")
   );
 
+  function createPanelSeparator() {
+    const separator = document.createElement("div");
+    Object.assign(separator.style, {
+      borderTop: "1px solid rgba(255,255,255,.2)",
+      margin: "4px 0"
+    });
+    return separator;
+  }
+
+  const activitySeparator = createPanelSeparator();
+  const scanSeparator = createPanelSeparator();
+  const scanRow = document.createElement("div");
+  Object.assign(scanRow.style, {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+    marginBottom: "6px",
+    color: "#fff"
+  });
+  const scanLabel = document.createElement("label");
+  scanLabel.style.cursor = "pointer";
+  const scanToggle = document.createElement("input");
+  scanToggle.type = "checkbox";
+  const scanDelayInput = document.createElement("input");
+  scanDelayInput.type = "number";
+  scanDelayInput.min = "0";
+  scanDelayInput.max = String(MAX_ACTIVITY_MIN_DELAY);
+  scanDelayInput.step = "1";
+  scanDelayInput.value = "150";
+  scanDelayInput.setAttribute("aria-label", "Délai avant ouverture du menu Galaxy en millisecondes");
+  Object.assign(scanDelayInput.style, {
+    width: "48px",
+    boxSizing: "border-box",
+    padding: "1px 2px",
+    font: "9px Arial, sans-serif"
+  });
+  scanLabel.append(scanToggle, document.createTextNode("Scan"));
+  scanRow.append(scanLabel, document.createTextNode(" ("), scanDelayInput, document.createTextNode(" ms)"));
+  let scanNavigationTimer = null;
+  scanToggle.addEventListener("change", () => {
+    if (!scanToggle.checked) {
+      clearTimeout(scanNavigationTimer);
+      scanNavigationTimer = null;
+      return;
+    }
+
+    const delay = Number(scanDelayInput.value);
+    if (scanDelayInput.value.trim() === ""
+        || !Number.isSafeInteger(delay)
+        || delay < 0
+        || delay > MAX_ACTIVITY_MIN_DELAY) {
+      scanToggle.checked = false;
+      showNotification(`Entrez un délai entier entre 0 et ${MAX_ACTIVITY_MIN_DELAY} ms.`, "error", "Scan");
+      return;
+    }
+
+    scanNavigationTimer = setTimeout(() => {
+      scanNavigationTimer = null;
+      const galaxyLink = Array.from(document.querySelectorAll(
+        '#menuTable a.menubutton[href*="component=galaxy"]'
+      )).find(link => {
+        const label = link.querySelector(".textlabel");
+        return label && label.textContent.trim().toLowerCase() === "galaxy";
+      });
+      scanToggle.checked = false;
+      if (!galaxyLink) {
+        console.error("Lien Galaxy introuvable dans le menu de gauche.");
+        showNotification("Impossible de trouver le menu Galaxy.", "error", "Scan");
+        return;
+      }
+      galaxyLink.click();
+    }, delay);
+  });
+
   const pageSourceLink = document.createElement("a");
   pageSourceLink.href = "#";
   pageSourceLink.textContent = "HTML";
@@ -1862,7 +1936,18 @@ if (document.readyState === "loading") {
     lineHeight: "1.6"
   });
 
-  panel.append(versionLabel, activityRow, activityStatus, pageSourceLink, header, fleetButton, fleetDetails);
+  panel.append(
+    versionLabel,
+    activitySeparator,
+    activityRow,
+    activityStatus,
+    scanSeparator,
+    scanRow,
+    pageSourceLink,
+    header,
+    fleetButton,
+    fleetDetails
+  );
   document.body.appendChild(panel);
 
   window.addEventListener("keydown", event => {
