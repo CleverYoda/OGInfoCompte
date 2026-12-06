@@ -1621,6 +1621,7 @@ if (document.readyState === "loading") {
     position: "fixed",
     top: "10px",
     right: "10px",
+    display: enabled ? "block" : "none",
     zIndex: "999999",
     background: "#222",
     color: "#fff",
@@ -1628,7 +1629,7 @@ if (document.readyState === "loading") {
     boxSizing: "border-box",
     borderRadius: "6px",
     font: "12px Arial, sans-serif",
-    width: "300px",
+    width: "150px",
     maxWidth: "95vw",
     maxHeight: "85vh",
     overflowY: "auto",
@@ -1736,6 +1737,17 @@ if (document.readyState === "loading") {
 
   panel.append(pageSourceLink, header, fleetButton, fleetDetails);
   document.body.appendChild(panel);
+
+  window.addEventListener("keydown", event => {
+    if (enabled || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key.toLowerCase() !== "o") return;
+
+    const target = event.target;
+    if (target instanceof Element
+        && (target.matches("input, textarea, select") || target.isContentEditable)) return;
+
+    panel.style.display = panel.style.display === "none" ? "block" : "none";
+  });
 
   // Vérifie si le compte à rebours est terminé
   function isFleetDone(fleet) {
@@ -2578,6 +2590,7 @@ if (document.readyState === "loading") {
   // Activation / désactivation
   toggle.addEventListener("change", () => {
     enabled = toggle.checked;
+    panel.style.display = enabled ? "block" : "none";
 
     localStorage.setItem(
       STORAGE_KEY,
