@@ -1572,11 +1572,14 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.4";
-  const SCRIPT_VERSION_DATE = "06/12/2026 20:43";
+  const SCRIPT_VERSION = "1.0.6";
+  const SCRIPT_VERSION_DATE = "06/12/2026 20:52";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
+  const ACTIVITY_MIN_DELAY_STORAGE_KEY = "apiMonitorActivityMinDelay";
+  const DEFAULT_ACTIVITY_MIN_DELAY = 200;
+  const MAX_ACTIVITY_MIN_DELAY = 2147483147;
   const IDLE_DELAY = 2000;
   const FLEET_REFRESH_INTERVAL = 5793;
 
@@ -1595,6 +1598,20 @@ if (document.readyState === "loading") {
   };
 
   let enabled = localStorage.getItem(STORAGE_KEY) !== "false";
+  let activityMinDelay = DEFAULT_ACTIVITY_MIN_DELAY;
+  const savedActivityMinDelay = localStorage.getItem(ACTIVITY_MIN_DELAY_STORAGE_KEY);
+  if (savedActivityMinDelay !== null) {
+    const parsedActivityMinDelay = Number(savedActivityMinDelay);
+    if (Number.isSafeInteger(parsedActivityMinDelay)
+        && parsedActivityMinDelay >= 0
+        && parsedActivityMinDelay <= MAX_ACTIVITY_MIN_DELAY) {
+      activityMinDelay = parsedActivityMinDelay;
+    } else {
+      console.error("La valeur minimale du délai Activity mémorisée est invalide.");
+      showNotification("La valeur minimale du délai Activity mémorisée est invalide ; valeur par défaut rétablie.", "error", "Activity");
+      localStorage.removeItem(ACTIVITY_MIN_DELAY_STORAGE_KEY);
+    }
+  }
   const savedPanelVisibility = localStorage.getItem(PANEL_VISIBILITY_STORAGE_KEY);
   let panelVisible = savedPanelVisibility === null
     ? enabled
@@ -1664,12 +1681,51 @@ if (document.readyState === "loading") {
     whiteSpace: "pre-line"
   });
 
-  const activityLabel = document.createElement("label");
-  Object.assign(activityLabel.style, {
+  const activityRow = document.createElement("div");
+  Object.assign(activityRow.style, {
     display: "flex",
     alignItems: "center",
     gap: "4px",
     marginBottom: "6px",
+    color: "#fff"
+  });
+  const activityMinDelayInput = document.createElement("input");
+  activityMinDelayInput.type = "number";
+  activityMinDelayInput.min = "0";
+  activityMinDelayInput.max = String(MAX_ACTIVITY_MIN_DELAY);
+  activityMinDelayInput.step = "1";
+  activityMinDelayInput.value = String(activityMinDelay);
+  activityMinDelayInput.setAttribute("aria-label", "Délai minimal Activity en millisecondes");
+  Object.assign(activityMinDelayInput.style, {
+    width: "42px",
+    boxSizing: "border-box",
+    padding: "1px 2px",
+    font: "11px Arial, sans-serif"
+  });
+  activityMinDelayInput.addEventListener("change", () => {
+    const value = Number(activityMinDelayInput.value);
+    if (activityMinDelayInput.value.trim() === ""
+        || !Number.isSafeInteger(value)
+        || value < 0
+        || value > MAX_ACTIVITY_MIN_DELAY) {
+      activityMinDelayInput.value = String(activityMinDelay);
+      showNotification(`Entrez un délai minimal entier entre 0 et ${MAX_ACTIVITY_MIN_DELAY} ms.`, "error", "Activity");
+      return;
+    }
+
+    try {
+      localStorage.setItem(ACTIVITY_MIN_DELAY_STORAGE_KEY, String(value));
+    } catch (error) {
+      activityMinDelayInput.value = String(activityMinDelay);
+      console.error("Impossible de mémoriser le délai minimal Activity.", error);
+      showNotification("Impossible de mémoriser le délai minimal Activity.", "error", "Activity");
+      return;
+    }
+    activityMinDelay = value;
+  });
+
+  const activityLabel = document.createElement("label");
+  Object.assign(activityLabel.style, {
     cursor: "pointer"
   });
   const activityToggle = document.createElement("input");
@@ -1682,6 +1738,12 @@ if (document.readyState === "loading") {
     }
   });
   activityLabel.append(activityToggle, document.createTextNode("Activity"));
+  activityRow.append(
+    document.createTextNode("("),
+    activityMinDelayInput,
+    document.createTextNode(") "),
+    activityLabel
+  );
 
   const pageSourceLink = document.createElement("a");
   pageSourceLink.href = "#";
@@ -1773,7 +1835,7 @@ if (document.readyState === "loading") {
     lineHeight: "1.6"
   });
 
-  panel.append(versionLabel, activityLabel, pageSourceLink, header, fleetButton, fleetDetails);
+  panel.append(versionLabel, activityRow, pageSourceLink, header, fleetButton, fleetDetails);
   document.body.appendChild(panel);
 
   window.addEventListener("keydown", event => {
@@ -2773,7 +2835,7 @@ if (document.readyState === "loading") {
         return;
       }
 
-      const delay = 400 + Math.floor(Math.random() * 701);
+      const delay = activityMinDelay + Math.floor(Math.random() * 501);
       await new Promise(resolve => {
         activityTimerResolve = resolve;
         activityTimer = setTimeout(() => {
