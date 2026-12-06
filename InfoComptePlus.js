@@ -1572,9 +1572,10 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.0";
-  const SCRIPT_VERSION_DATE = "06/12/2026 19:14";
+  const SCRIPT_VERSION = "1.0.1";
+  const SCRIPT_VERSION_DATE = "06/12/2026 19:57";
   const STORAGE_KEY = "apiMonitorEnabled";
+  const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const IDLE_DELAY = 2000;
   const FLEET_REFRESH_INTERVAL = 5793;
 
@@ -1593,6 +1594,10 @@ if (document.readyState === "loading") {
   };
 
   let enabled = localStorage.getItem(STORAGE_KEY) !== "false";
+  const savedPanelVisibility = localStorage.getItem(PANEL_VISIBILITY_STORAGE_KEY);
+  let panelVisible = savedPanelVisibility === null
+    ? enabled
+    : savedPanelVisibility === "true";
   let pending = 0;
   let pageRequestsPending = 0;
   let ok = 0;
@@ -1622,8 +1627,8 @@ if (document.readyState === "loading") {
   Object.assign(panel.style, {
     position: "fixed",
     top: "10px",
-    right: "10px",
-    display: enabled ? "block" : "none",
+    left: "10px",
+    display: panelVisible ? "block" : "none",
     zIndex: "999999",
     background: "#222",
     color: "#fff",
@@ -1650,16 +1655,17 @@ if (document.readyState === "loading") {
   });
 
   const versionLabel = document.createElement("div");
-  versionLabel.textContent = `Version ${SCRIPT_VERSION} - ${SCRIPT_VERSION_DATE}`;
+  versionLabel.textContent = `Version ${SCRIPT_VERSION}\n${SCRIPT_VERSION_DATE}`;
   Object.assign(versionLabel.style, {
     marginBottom: "4px",
     color: "#aaa",
-    font: "9px Arial, sans-serif"
+    font: "9px Arial, sans-serif",
+    whiteSpace: "pre-line"
   });
 
   const pageSourceLink = document.createElement("a");
   pageSourceLink.href = "#";
-  pageSourceLink.textContent = "Enregistrer la page HTML";
+  pageSourceLink.textContent = "HTML";
   Object.assign(pageSourceLink.style, {
     display: "block",
     marginBottom: "6px",
@@ -1707,7 +1713,7 @@ if (document.readyState === "loading") {
       window.alert("Impossible de générer le fichier HTML de la page.");
     } finally {
       delete pageSourceLink.dataset.generating;
-      pageSourceLink.textContent = "Enregistrer la page HTML";
+      pageSourceLink.textContent = "HTML";
     }
   });
 
@@ -1758,7 +1764,9 @@ if (document.readyState === "loading") {
     if (target instanceof Element
         && (target.matches("input, textarea, select") || target.isContentEditable)) return;
 
-    panel.style.display = panel.style.display === "none" ? "block" : "none";
+    panelVisible = !panelVisible;
+    panel.style.display = panelVisible ? "block" : "none";
+    localStorage.setItem(PANEL_VISIBILITY_STORAGE_KEY, String(panelVisible));
   });
 
   // Vérifie si le compte à rebours est terminé
@@ -2602,11 +2610,16 @@ if (document.readyState === "loading") {
   // Activation / désactivation
   toggle.addEventListener("change", () => {
     enabled = toggle.checked;
-    panel.style.display = enabled ? "block" : "none";
+    panelVisible = enabled;
+    panel.style.display = panelVisible ? "block" : "none";
 
     localStorage.setItem(
       STORAGE_KEY,
       String(enabled)
+    );
+    localStorage.setItem(
+      PANEL_VISIBILITY_STORAGE_KEY,
+      String(panelVisible)
     );
 
     clearTimeout(idleTimer);
