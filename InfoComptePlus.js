@@ -1572,6 +1572,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
+  const SCRIPT_VERSION = "1.0.0";
+  const SCRIPT_VERSION_DATE = "06/12/2026 19:14";
   const STORAGE_KEY = "apiMonitorEnabled";
   const IDLE_DELAY = 2000;
   const FLEET_REFRESH_INTERVAL = 5793;
@@ -1645,6 +1647,14 @@ if (document.readyState === "loading") {
     display: "flex",
     alignItems: "center",
     gap: "6px"
+  });
+
+  const versionLabel = document.createElement("div");
+  versionLabel.textContent = `Version ${SCRIPT_VERSION} - ${SCRIPT_VERSION_DATE}`;
+  Object.assign(versionLabel.style, {
+    marginBottom: "4px",
+    color: "#aaa",
+    font: "9px Arial, sans-serif"
   });
 
   const pageSourceLink = document.createElement("a");
@@ -1737,7 +1747,7 @@ if (document.readyState === "loading") {
     lineHeight: "1.6"
   });
 
-  panel.append(pageSourceLink, header, fleetButton, fleetDetails);
+  panel.append(versionLabel, pageSourceLink, header, fleetButton, fleetDetails);
   document.body.appendChild(panel);
 
   window.addEventListener("keydown", event => {
