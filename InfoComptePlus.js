@@ -1635,6 +1635,8 @@ if (document.readyState === "loading") {
     overflowY: "auto",
     boxShadow: "0 2px 8px rgba(0,0,0,.4)"
   });
+  panel.style.setProperty("width", "150px", "important");
+  panel.style.setProperty("min-width", "150px", "important");
 
   // En-tête : activation + statut API
   const header = document.createElement("div");
@@ -1739,7 +1741,7 @@ if (document.readyState === "loading") {
   document.body.appendChild(panel);
 
   window.addEventListener("keydown", event => {
-    if (enabled || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.key.toLowerCase() !== "o") return;
 
     const target = event.target;
