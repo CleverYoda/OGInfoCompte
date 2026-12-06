@@ -1572,11 +1572,11 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.3";
-  const SCRIPT_VERSION_DATE = "06/12/2026 20:34";
+  const SCRIPT_VERSION = "1.0.4";
+  const SCRIPT_VERSION_DATE = "06/12/2026 20:43";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
-  const ACTIVITY_STORAGE_KEY = "apiMonitorActivityState";
+  const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
   const IDLE_DELAY = 2000;
   const FLEET_REFRESH_INTERVAL = 5793;
 
@@ -2641,7 +2641,10 @@ if (document.readyState === "loading") {
       const state = JSON.parse(serializedState);
       if (!state
           || !Array.isArray(state.targets)
-          || !state.targets.every(target => typeof target === "string")
+          || !state.targets.every(target => target
+            && (target.type === "planet" || target.type === "moon")
+            && typeof target.id === "string"
+            && /^\d+$/.test(target.id))
           || !Number.isInteger(state.nextIndex)
           || state.nextIndex < 0
           || state.nextIndex > state.targets.length) {
@@ -2686,12 +2689,19 @@ if (document.readyState === "loading") {
     const moonLinks = planetContainers
       .map(container => container.querySelector("a.moonlink"))
       .filter(Boolean);
-    const targets = [...planetLinks, ...moonLinks].map(link => link.href);
+    const getTargetId = link => {
+      const targetId = new URL(link.href, window.location.href).searchParams.get("cp");
+      return targetId && /^\d+$/.test(targetId) ? targetId : null;
+    };
+    const targets = [
+      ...planetLinks.map(link => ({ type: "planet", id: getTargetId(link) })),
+      ...moonLinks.map(link => ({ type: "moon", id: getTargetId(link) }))
+    ];
 
-    if (!fleetLink || targets.length === 0) {
+    if (!fleetLink || targets.length === 0 || targets.some(target => !target.id)) {
       activityToggle.checked = false;
-      console.error("Lien Fleet ou liste de planètes/lunes introuvable ; Activity n'a pas démarré.");
-      showNotification("Impossible de démarrer Activity : menu Fleet ou planètes/lunes introuvables.", "error", "Activity");
+      console.error("Lien Fleet ou identifiants des planètes/lunes introuvables ; Activity n'a pas démarré.");
+      showNotification("Impossible de démarrer Activity : menu Fleet ou identifiants des planètes/lunes introuvables.", "error", "Activity");
       return;
     }
 
@@ -2724,6 +2734,20 @@ if (document.readyState === "loading") {
     return false;
   }
 
+  function findActivityTargetLink(target) {
+    if (target.type === "planet") {
+      const planetContainer = document.getElementById(`planet-${target.id}`);
+      return planetContainer && planetContainer.querySelector("a.planetlink");
+    }
+
+    return Array.from(document.querySelectorAll(
+      "#planetList .smallplanet:not(.ogl-summary) a.moonlink"
+    )).find(link => {
+      const targetId = new URL(link.href, window.location.href).searchParams.get("cp");
+      return targetId === target.id;
+    });
+  }
+
   async function runActivityStep() {
     if (activityRunner) return;
     const initialState = getActivityState();
@@ -2737,7 +2761,15 @@ if (document.readyState === "loading") {
       const state = getActivityState();
       if (!state) return;
       if (state.nextIndex >= state.targets.length) {
+        const firstPlanet = state.targets.find(target => target.type === "planet");
+        const firstPlanetLink = firstPlanet && findActivityTargetLink(firstPlanet);
         stopActivity();
+        if (firstPlanetLink) {
+          firstPlanetLink.click();
+        } else {
+          console.error("Première planète introuvable après le parcours Activity.");
+          showNotification("Le parcours est terminé, mais la première planète est introuvable.", "error", "Activity");
+        }
         return;
       }
 
@@ -2754,12 +2786,10 @@ if (document.readyState === "loading") {
 
       const currentState = getActivityState();
       if (!currentState) return;
-      const targetUrl = currentState.targets[currentState.nextIndex];
-      const targetLink = Array.from(document.querySelectorAll(
-        "#planetList .smallplanet:not(.ogl-summary) a.planetlink, #planetList .smallplanet:not(.ogl-summary) a.moonlink"
-      )).find(link => link.href === targetUrl);
+      const target = currentState.targets[currentState.nextIndex];
+      const targetLink = findActivityTargetLink(target);
       if (!targetLink) {
-        console.error("Lien de destination Activity introuvable :", targetUrl);
+        console.error("Lien de destination Activity introuvable :", target);
         showNotification("Une planète ou une lune est introuvable ; Activity a été arrêtée.", "error", "Activity");
         stopActivity();
         return;
