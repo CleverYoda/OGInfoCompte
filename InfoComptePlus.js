@@ -1572,8 +1572,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.6";
-  const SCRIPT_VERSION_DATE = "06/12/2026 20:52";
+  const SCRIPT_VERSION = "1.0.7";
+  const SCRIPT_VERSION_DATE = "06/12/2026 21:01";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
@@ -1697,7 +1697,7 @@ if (document.readyState === "loading") {
   activityMinDelayInput.value = String(activityMinDelay);
   activityMinDelayInput.setAttribute("aria-label", "Délai minimal Activity en millisecondes");
   Object.assign(activityMinDelayInput.style, {
-    width: "42px",
+    width: "32px",
     boxSizing: "border-box",
     padding: "1px 2px",
     font: "11px Arial, sans-serif"
@@ -1739,10 +1739,10 @@ if (document.readyState === "loading") {
   });
   activityLabel.append(activityToggle, document.createTextNode("Activity"));
   activityRow.append(
-    document.createTextNode("("),
+    activityLabel,
+    document.createTextNode(" ("),
     activityMinDelayInput,
-    document.createTextNode(") "),
-    activityLabel
+    document.createTextNode(")")
   );
 
   const pageSourceLink = document.createElement("a");
@@ -2822,12 +2822,25 @@ if (document.readyState === "loading") {
 
       const state = getActivityState();
       if (!state) return;
+      if (state.lastAction) {
+        const lastAction = state.lastAction;
+        state.lastAction = null;
+        try {
+          sessionStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(state));
+        } catch (error) {
+          console.error("Impossible de sauvegarder l'état Activity après notification.", error);
+          showNotification("Impossible de sauvegarder l'état Activity.", "error", "Activity");
+          stopActivity();
+          return;
+        }
+        showNotification(`Planet Activity ${lastAction.name} ${lastAction.delay}`, "info", "Activity");
+      }
       if (state.nextIndex >= state.targets.length) {
         const firstPlanet = state.targets.find(target => target.type === "planet");
         const firstPlanetLink = firstPlanet && findActivityTargetLink(firstPlanet);
         stopActivity();
         if (firstPlanetLink) {
-          firstPlanetLink.click();
+          setTimeout(() => firstPlanetLink.click(), 500);
         } else {
           console.error("Première planète introuvable après le parcours Activity.");
           showNotification("Le parcours est terminé, mais la première planète est introuvable.", "error", "Activity");
@@ -2858,6 +2871,15 @@ if (document.readyState === "loading") {
       }
 
       currentState.nextIndex++;
+      const nameElement = target.type === "planet"
+        ? targetLink.querySelector(".planet-name")
+        : targetLink.querySelector("img[alt]");
+      currentState.lastAction = {
+        name: nameElement
+          ? (target.type === "planet" ? nameElement.textContent : nameElement.getAttribute("alt")).trim()
+          : target.id,
+        delay
+      };
       try {
         sessionStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(currentState));
       } catch (error) {
