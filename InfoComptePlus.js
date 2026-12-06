@@ -1572,8 +1572,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.2";
-  const SCRIPT_VERSION_DATE = "06/12/2026 20:24";
+  const SCRIPT_VERSION = "1.0.3";
+  const SCRIPT_VERSION_DATE = "06/12/2026 20:34";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityState";
@@ -2741,7 +2741,7 @@ if (document.readyState === "loading") {
         return;
       }
 
-      const delay = 800 + Math.floor(Math.random() * 1001);
+      const delay = 400 + Math.floor(Math.random() * 701);
       await new Promise(resolve => {
         activityTimerResolve = resolve;
         activityTimer = setTimeout(() => {
