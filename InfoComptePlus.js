@@ -1572,10 +1572,11 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.1";
-  const SCRIPT_VERSION_DATE = "06/12/2026 19:57";
+  const SCRIPT_VERSION = "1.0.2";
+  const SCRIPT_VERSION_DATE = "06/12/2026 20:24";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
+  const ACTIVITY_STORAGE_KEY = "apiMonitorActivityState";
   const IDLE_DELAY = 2000;
   const FLEET_REFRESH_INTERVAL = 5793;
 
@@ -1655,13 +1656,32 @@ if (document.readyState === "loading") {
   });
 
   const versionLabel = document.createElement("div");
-  versionLabel.textContent = `Version ${SCRIPT_VERSION}\n${SCRIPT_VERSION_DATE}`;
+  versionLabel.textContent = `Version ${SCRIPT_VERSION}\nDate : ${SCRIPT_VERSION_DATE}`;
   Object.assign(versionLabel.style, {
     marginBottom: "4px",
     color: "#aaa",
     font: "9px Arial, sans-serif",
     whiteSpace: "pre-line"
   });
+
+  const activityLabel = document.createElement("label");
+  Object.assign(activityLabel.style, {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+    marginBottom: "6px",
+    cursor: "pointer"
+  });
+  const activityToggle = document.createElement("input");
+  activityToggle.type = "checkbox";
+  activityToggle.addEventListener("change", () => {
+    if (activityToggle.checked) {
+      startActivity();
+    } else {
+      stopActivity();
+    }
+  });
+  activityLabel.append(activityToggle, document.createTextNode("Activity"));
 
   const pageSourceLink = document.createElement("a");
   pageSourceLink.href = "#";
@@ -1753,7 +1773,7 @@ if (document.readyState === "loading") {
     lineHeight: "1.6"
   });
 
-  panel.append(versionLabel, pageSourceLink, header, fleetButton, fleetDetails);
+  panel.append(versionLabel, activityLabel, pageSourceLink, header, fleetButton, fleetDetails);
   document.body.appendChild(panel);
 
   window.addEventListener("keydown", event => {
@@ -2600,6 +2620,174 @@ if (document.readyState === "loading") {
       throw error;
     }
   };
+
+  let activityRunId = 0;
+  let activityTimer = null;
+  let activityTimerResolve = null;
+  let activityRunner = false;
+
+  function getActivityState() {
+    let serializedState;
+    try {
+      serializedState = sessionStorage.getItem(ACTIVITY_STORAGE_KEY);
+    } catch (error) {
+      console.error("Impossible de lire la progression Activity.", error);
+      showNotification("Impossible de lire la progression Activity.", "error", "Activity");
+      return null;
+    }
+    if (!serializedState) return null;
+
+    try {
+      const state = JSON.parse(serializedState);
+      if (!state
+          || !Array.isArray(state.targets)
+          || !state.targets.every(target => typeof target === "string")
+          || !Number.isInteger(state.nextIndex)
+          || state.nextIndex < 0
+          || state.nextIndex > state.targets.length) {
+        throw new Error("État Activity invalide.");
+      }
+      return state;
+    } catch (error) {
+      console.error("Impossible de lire la progression Activity.", error);
+      showNotification("La progression Activity est invalide et a été arrêtée.", "error", "Activity");
+      sessionStorage.removeItem(ACTIVITY_STORAGE_KEY);
+      return null;
+    }
+  }
+
+  function stopActivity() {
+    activityRunId++;
+    if (activityTimer !== null) {
+      clearTimeout(activityTimer);
+      activityTimer = null;
+      if (activityTimerResolve) {
+        activityTimerResolve();
+        activityTimerResolve = null;
+      }
+    }
+    sessionStorage.removeItem(ACTIVITY_STORAGE_KEY);
+    activityToggle.checked = false;
+  }
+
+  function startActivity() {
+    const fleetLink = Array.from(document.querySelectorAll(
+      '#menuTable a.menubutton[href*="component=fleetdispatch"]'
+    )).find(link => {
+      const label = link.querySelector(".textlabel");
+      return label && label.textContent.trim().toLowerCase() === "fleet";
+    });
+    const planetContainers = Array.from(
+      document.querySelectorAll("#planetList .smallplanet:not(.ogl-summary)")
+    );
+    const planetLinks = planetContainers
+      .map(container => container.querySelector("a.planetlink"))
+      .filter(Boolean);
+    const moonLinks = planetContainers
+      .map(container => container.querySelector("a.moonlink"))
+      .filter(Boolean);
+    const targets = [...planetLinks, ...moonLinks].map(link => link.href);
+
+    if (!fleetLink || targets.length === 0) {
+      activityToggle.checked = false;
+      console.error("Lien Fleet ou liste de planètes/lunes introuvable ; Activity n'a pas démarré.");
+      showNotification("Impossible de démarrer Activity : menu Fleet ou planètes/lunes introuvables.", "error", "Activity");
+      return;
+    }
+
+    activityRunId++;
+    const state = { targets, nextIndex: 0 };
+    try {
+      sessionStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(state));
+    } catch (error) {
+      activityToggle.checked = false;
+      console.error("Impossible d'enregistrer la progression Activity.", error);
+      showNotification("Impossible d'enregistrer la progression Activity.", "error", "Activity");
+      return;
+    }
+
+    fleetLink.click();
+    setTimeout(() => runActivityStep(), 150);
+  }
+
+  async function waitForActivityIdle(runId) {
+    let idleSince = null;
+    while (runId === activityRunId) {
+      if (document.readyState === "complete" && pageRequestsPending === 0) {
+        if (idleSince === null) idleSince = Date.now();
+        if (Date.now() - idleSince >= 500) return true;
+      } else {
+        idleSince = null;
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return false;
+  }
+
+  async function runActivityStep() {
+    if (activityRunner) return;
+    const initialState = getActivityState();
+    if (!initialState) return;
+
+    const runId = activityRunId;
+    activityRunner = true;
+    try {
+      if (!(await waitForActivityIdle(runId)) || runId !== activityRunId) return;
+
+      const state = getActivityState();
+      if (!state) return;
+      if (state.nextIndex >= state.targets.length) {
+        stopActivity();
+        return;
+      }
+
+      const delay = 800 + Math.floor(Math.random() * 1001);
+      await new Promise(resolve => {
+        activityTimerResolve = resolve;
+        activityTimer = setTimeout(() => {
+          activityTimer = null;
+          activityTimerResolve = null;
+          resolve();
+        }, delay);
+      });
+      if (runId !== activityRunId) return;
+
+      const currentState = getActivityState();
+      if (!currentState) return;
+      const targetUrl = currentState.targets[currentState.nextIndex];
+      const targetLink = Array.from(document.querySelectorAll(
+        "#planetList .smallplanet:not(.ogl-summary) a.planetlink, #planetList .smallplanet:not(.ogl-summary) a.moonlink"
+      )).find(link => link.href === targetUrl);
+      if (!targetLink) {
+        console.error("Lien de destination Activity introuvable :", targetUrl);
+        showNotification("Une planète ou une lune est introuvable ; Activity a été arrêtée.", "error", "Activity");
+        stopActivity();
+        return;
+      }
+
+      currentState.nextIndex++;
+      try {
+        sessionStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(currentState));
+      } catch (error) {
+        console.error("Impossible de sauvegarder la progression Activity.", error);
+        showNotification("Impossible de sauvegarder la progression Activity.", "error", "Activity");
+        stopActivity();
+        return;
+      }
+      targetLink.click();
+      setTimeout(() => {
+        if (runId === activityRunId) runActivityStep();
+      }, 150);
+    } finally {
+      activityRunner = false;
+    }
+  }
+
+  const savedActivityState = getActivityState();
+  if (savedActivityState) {
+    activityToggle.checked = true;
+    runActivityStep();
+  }
 
   // Déplier / replier les détails
   fleetButton.addEventListener("click", () => {
