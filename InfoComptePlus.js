@@ -1572,8 +1572,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.7";
-  const SCRIPT_VERSION_DATE = "06/12/2026 21:01";
+  const SCRIPT_VERSION = "1.0.8";
+  const SCRIPT_VERSION_DATE = "06/12/2026 21:11";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
@@ -1697,10 +1697,10 @@ if (document.readyState === "loading") {
   activityMinDelayInput.value = String(activityMinDelay);
   activityMinDelayInput.setAttribute("aria-label", "Délai minimal Activity en millisecondes");
   Object.assign(activityMinDelayInput.style, {
-    width: "32px",
+    width: "48px",
     boxSizing: "border-box",
     padding: "1px 2px",
-    font: "11px Arial, sans-serif"
+    font: "9px Arial, sans-serif"
   });
   activityMinDelayInput.addEventListener("change", () => {
     const value = Number(activityMinDelayInput.value);
@@ -1738,6 +1738,33 @@ if (document.readyState === "loading") {
     }
   });
   activityLabel.append(activityToggle, document.createTextNode("Activity"));
+
+  const activityStatus = document.createElement("div");
+  Object.assign(activityStatus.style, {
+    display: "none",
+    marginBottom: "6px",
+    color: "#fff",
+    font: "10px Arial, sans-serif"
+  });
+  function setActivityStatus(type, name, delay) {
+    const delayLabel = document.createElement("strong");
+    delayLabel.textContent = String(delay);
+    Object.assign(delayLabel.style, {
+      color: "yellow",
+      fontWeight: "bold"
+    });
+    activityStatus.textContent = "";
+    activityStatus.append(
+      document.createTextNode(`${type === "moon" ? "Moon" : "Planet"} Activity ${name} `),
+      delayLabel
+    );
+    activityStatus.style.display = "block";
+  }
+  function clearActivityStatus() {
+    activityStatus.textContent = "";
+    activityStatus.style.display = "none";
+  }
+
   activityRow.append(
     activityLabel,
     document.createTextNode(" ("),
@@ -1835,7 +1862,7 @@ if (document.readyState === "loading") {
     lineHeight: "1.6"
   });
 
-  panel.append(versionLabel, activityRow, pageSourceLink, header, fleetButton, fleetDetails);
+  panel.append(versionLabel, activityRow, activityStatus, pageSourceLink, header, fleetButton, fleetDetails);
   document.body.appendChild(panel);
 
   window.addEventListener("keydown", event => {
@@ -2733,9 +2760,11 @@ if (document.readyState === "loading") {
     }
     sessionStorage.removeItem(ACTIVITY_STORAGE_KEY);
     activityToggle.checked = false;
+    clearActivityStatus();
   }
 
   function startActivity() {
+    clearActivityStatus();
     const fleetLink = Array.from(document.querySelectorAll(
       '#menuTable a.menubutton[href*="component=fleetdispatch"]'
     )).find(link => {
@@ -2822,6 +2851,7 @@ if (document.readyState === "loading") {
 
       const state = getActivityState();
       if (!state) return;
+      const displayedLastAction = Boolean(state.lastAction);
       if (state.lastAction) {
         const lastAction = state.lastAction;
         state.lastAction = null;
@@ -2833,18 +2863,26 @@ if (document.readyState === "loading") {
           stopActivity();
           return;
         }
-        showNotification(`Planet Activity ${lastAction.name} ${lastAction.delay}`, "info", "Activity");
+        const previousTarget = state.targets[state.nextIndex - 1];
+        setActivityStatus(
+          lastAction.type || (previousTarget && previousTarget.type),
+          lastAction.name,
+          lastAction.delay
+        );
       }
       if (state.nextIndex >= state.targets.length) {
         const firstPlanet = state.targets.find(target => target.type === "planet");
         const firstPlanetLink = firstPlanet && findActivityTargetLink(firstPlanet);
-        stopActivity();
-        if (firstPlanetLink) {
-          setTimeout(() => firstPlanetLink.click(), 500);
-        } else {
-          console.error("Première planète introuvable après le parcours Activity.");
-          showNotification("Le parcours est terminé, mais la première planète est introuvable.", "error", "Activity");
-        }
+        activityTimer = setTimeout(() => {
+          activityTimer = null;
+          stopActivity();
+          if (firstPlanetLink) {
+            firstPlanetLink.click();
+          } else {
+            console.error("Première planète introuvable après le parcours Activity.");
+            showNotification("Le parcours est terminé, mais la première planète est introuvable.", "error", "Activity");
+          }
+        }, displayedLastAction ? 500 : 0);
         return;
       }
 
@@ -2875,6 +2913,7 @@ if (document.readyState === "loading") {
         ? targetLink.querySelector(".planet-name")
         : targetLink.querySelector("img[alt]");
       currentState.lastAction = {
+        type: target.type,
         name: nameElement
           ? (target.type === "planet" ? nameElement.textContent : nameElement.getAttribute("alt")).trim()
           : target.id,
