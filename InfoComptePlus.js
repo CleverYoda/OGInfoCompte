@@ -1,4 +1,144 @@
 
+window.OGInfoCompteStorage = (function() {
+  const ROOT_KEY = "OGInfoCompteStorageData";
+  const VERSION = "1.0.21";
+  const VERSION_DATE = "07/12/2026 18:24";
+  const LEGACY_KEYS = [
+    { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
+    { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
+    { key: "cAdditionalDataF", path: "OGInfoCompte.DataComplement.DataF", format: "json" },
+    { key: "cAdditionalListPlanets", path: "OGInfoCompte.DataComplement.ListPlanets", format: "json" },
+    { key: "cAdditionalActivePM", path: "OGInfoCompte.DataComplement.ActivePM", format: "json" },
+    { key: "cAdditionalSpyReports", path: "OGInfoCompte.DataComplement.SpyReports", format: "json" },
+    { key: "cAdditionalSpyReportSelectedCategory", path: "OGInfoCompte.DataComplement.SpyReportSelectedCategory" },
+    { key: "apiMonitorEnabled", path: "OGInfoCompte.MonitorApi.Enabled", format: "enabled" },
+    { key: "apiMonitorPanelVisible", path: "OGInfoCompte.MonitorApi.PanelVisible", format: "boolean" },
+    { key: "apiMonitorActivityMinDelay", path: "OGInfoCompte.MonitorApi.ActivityMinDelay", format: "number" }
+  ];
+
+  function getPath(data, path) {
+    return path.split(".").reduce((value, part) => (
+      value && typeof value === "object" ? value[part] : undefined
+    ), data);
+  }
+
+  function setPath(data, path, value) {
+    const parts = path.split(".");
+    let target = data;
+    parts.slice(0, -1).forEach(part => {
+      if (!target[part] || typeof target[part] !== "object" || Array.isArray(target[part])) {
+        target[part] = {};
+      }
+      target = target[part];
+    });
+    target[parts[parts.length - 1]] = value;
+  }
+
+  function readRoot() {
+    const serialized = localStorage.getItem(ROOT_KEY);
+    if (serialized === null) return { OGInfoCompte: {} };
+
+    const data = JSON.parse(serialized);
+    if (!data || typeof data !== "object" || Array.isArray(data)
+        || !data.OGInfoCompte
+        || typeof data.OGInfoCompte !== "object"
+        || Array.isArray(data.OGInfoCompte)) {
+      throw new Error("Le format de OGInfoCompteStorageData est invalide.");
+    }
+    return data;
+  }
+
+  function saveRoot(data) {
+    setPath(data, "OGInfoCompte.Version", {
+      version: VERSION,
+      timestamp: VERSION_DATE
+    });
+    localStorage.setItem(ROOT_KEY, JSON.stringify(data));
+  }
+
+  function readLegacyValue(mapping, serialized) {
+    if (mapping.format === "json") return JSON.parse(serialized);
+    if (mapping.format === "enabled") return serialized !== "false";
+    if (mapping.format === "boolean") return serialized === "true";
+    if (mapping.format === "number") {
+      const number = Number(serialized);
+      return Number.isSafeInteger(number) ? number : serialized;
+    }
+    return serialized;
+  }
+
+  function migrateLegacyKeys() {
+    const data = readRoot();
+    const migratedKeys = [];
+    let changed = false;
+
+    LEGACY_KEYS.forEach(mapping => {
+      const serialized = localStorage.getItem(mapping.key);
+      if (serialized === null) return;
+
+      let value;
+      try {
+        value = readLegacyValue(mapping, serialized);
+      } catch (error) {
+        console.error(`Impossible de migrer l'ancienne clé ${mapping.key}.`, error);
+        return;
+      }
+
+      if (getPath(data, mapping.path) === undefined) {
+        setPath(data, mapping.path, value);
+        changed = true;
+      }
+      migratedKeys.push(mapping.key);
+    });
+
+    const savedVersion = getPath(data, "OGInfoCompte.Version");
+    if (!savedVersion || savedVersion.version !== VERSION || !savedVersion.timestamp) {
+      changed = true;
+    }
+    if (changed) saveRoot(data);
+
+    migratedKeys.forEach(key => {
+      try {
+        localStorage.removeItem(key);
+      } catch (error) {
+        console.error(`Impossible de supprimer l'ancienne clé ${key}.`, error);
+      }
+    });
+  }
+
+  try {
+    migrateLegacyKeys();
+  } catch (error) {
+    console.error("Impossible d'initialiser le stockage unifié OGInfoCompte.", error);
+  }
+
+  return {
+    rootKey: ROOT_KEY,
+    version: VERSION,
+    versionDate: VERSION_DATE,
+    get(path) {
+      const value = getPath(readRoot(), path);
+      if (value === undefined) return null;
+      return value && typeof value === "object"
+        ? JSON.parse(JSON.stringify(value))
+        : value;
+    },
+    set(path, value) {
+      const data = readRoot();
+      setPath(data, path, value);
+      saveRoot(data);
+    },
+    remove(path) {
+      const data = readRoot();
+      const parts = path.split(".");
+      const property = parts.pop();
+      const parent = getPath(data, parts.join("."));
+      if (parent && typeof parent === "object") delete parent[property];
+      saveRoot(data);
+    }
+  };
+})();
+
 function initializeInfoComptePlus() {
     //console.log("currentPage: "+currentPage);
     let cAdditionalData = {
@@ -116,8 +256,8 @@ function initializeInfoComptePlus() {
     }
     function refreshOgClock() {
         if (document.querySelector("div.hclock")!=null) document.querySelector("div.hclock").innerHTML = getCurrentTimeFormatted("2"); //document.querySelector("div.OGameClock").innerHTML;
-        if (localStorage.getItem("cAdditionalData")!=null) {
-            const cAddData = JSON.parse(localStorage.getItem("cAdditionalData"));
+        const cAddData = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.Data");
+        if (cAddData != null) {
             if (document.querySelector("div.hclockspot")!=null) document.querySelector("div.hclockspot").innerHTML = cAddData.targetTiming;
         }
 
@@ -126,8 +266,8 @@ function initializeInfoComptePlus() {
         //if (document.querySelector("div.hclock")!=null) document.querySelector("div.hclock").innerHTML = getCurrentTimeFormatted("2"); //document.querySelector("div.OGameClock").innerHTML;
         if (document.querySelector("div.hclock1 span.cPingClock")!=null) document.querySelector("div.hclock1 span.cPingClock").innerHTML = getCurrentTimeFormatted("2");
         if (document.querySelector("div.hclock1 span.cDate")!=null) document.querySelector("div.hclock1 span.cDate").innerHTML = getCurrentTimeFormatted("1");
-        if (localStorage.getItem("cAdditionalData")!=null) {
-        const cAddData = JSON.parse(localStorage.getItem("cAdditionalData"));
+        const cAddData = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.Data");
+        if (cAddData != null) {
         if (document.querySelector("div.hclock1 span.cItem")!=null) document.querySelector("div.hclock1 span.cItem").innerHTML = cAddData.Item;
         if (document.querySelector("div.hclock1 span.cStatus")!=null) document.querySelector("div.hclock1 span.cStatus").innerHTML = cAddData.Status;
         if (document.querySelector("div.hclock1 span.cBidingCost")!=null) document.querySelector("div.hclock1 span.cBidingCost").innerHTML = cAddData.BidingCost+ " (" + cAddData.NumberOfBids + ")";
@@ -172,8 +312,7 @@ function initializeInfoComptePlus() {
   function SendSpyProbes() {
    let d;
                                 let maxFleetSlots=0;
-                                if (localStorage.getItem("cAdditionalDataF")!=null)
-                                    d = JSON.parse(localStorage.getItem("cAdditionalDataF"));
+                                d = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.DataF");
                                 if (d!=null)
                                     if (d.MxFleetSlot!=null)
                                         maxFleetSlots = d.MxFleetSlot;
@@ -215,26 +354,26 @@ function initializeInfoComptePlus() {
 
   }
 
-  const SPY_REPORT_STORAGE_KEY = "cAdditionalSpyReports";
+  const SPY_REPORT_STORAGE_PATH = "OGInfoCompte.DataComplement.SpyReports";
   let spyReportsVisible = false;
   let spyReportProcessing = false;
   const SPY_REPORT_CATEGORY_NAMES = ["EnnemySpy", "Target1", "Target2", "Target3", "Target4"];
   const SPY_REPORT_RESOURCE_THRESHOLD = 1500000;
 
   function getSpyReportStore() {
-      const saved = localStorage.getItem(SPY_REPORT_STORAGE_KEY);
+      const saved = window.OGInfoCompteStorage.get(SPY_REPORT_STORAGE_PATH);
       if (saved == null) {
           return { version: 1, updatedAt: null, reports: [] };
       }
 
       try {
-          const parsed = JSON.parse(saved);
+          const parsed = saved;
           if (parsed && Array.isArray(parsed.reports)) {
               const previous = JSON.stringify(parsed);
               updateSpyReportCategories(parsed);
               if (JSON.stringify(parsed) !== previous) {
                   try {
-                      localStorage.setItem(SPY_REPORT_STORAGE_KEY, JSON.stringify(parsed));
+                      window.OGInfoCompteStorage.set(SPY_REPORT_STORAGE_PATH, parsed);
                   } catch (error) {
                       console.error("Impossible de mettre à jour les catégories des rapports.", error);
                       showNotification("Impossible de mettre à jour les catégories dans localStorage.","error","Spy reports");
@@ -381,7 +520,7 @@ function initializeInfoComptePlus() {
       updateSpyReportCategories(store);
       store.updatedAt = new Date().toISOString();
       try {
-          localStorage.setItem(SPY_REPORT_STORAGE_KEY, JSON.stringify(store));
+          window.OGInfoCompteStorage.set(SPY_REPORT_STORAGE_PATH, store);
           return true;
       } catch (error) {
           console.error(errorMessage, error);
@@ -564,7 +703,7 @@ function initializeInfoComptePlus() {
       updateSpyReportCategories(store);
       store.updatedAt = now.toISOString();
       try {
-          localStorage.setItem(SPY_REPORT_STORAGE_KEY, JSON.stringify(store));
+          window.OGInfoCompteStorage.set(SPY_REPORT_STORAGE_PATH, store);
       } catch (error) {
           console.error("Impossible de sauvegarder les rapports d'espionnage.", error);
           showNotification("Impossible de sauvegarder les rapports d'espionnage dans localStorage.","error","Spy reports");
@@ -573,7 +712,7 @@ function initializeInfoComptePlus() {
 
       let persistedStore;
       try {
-          persistedStore = JSON.parse(localStorage.getItem(SPY_REPORT_STORAGE_KEY) || "null");
+          persistedStore = window.OGInfoCompteStorage.get(SPY_REPORT_STORAGE_PATH);
       } catch (error) {
           console.error("Impossible de vérifier les rapports sauvegardés.", error);
           showNotification("La sauvegarde des rapports n'a pas pu être vérifiée ; aucun message ne sera supprimé.","error","Spy reports");
@@ -947,8 +1086,7 @@ function initializeInfoComptePlus() {
                 console.log("cLastRefresh: " + cAdditionalData.LastRefresh);
                 */
 
-                    localStorage.setItem("cAdditionalData",JSON.stringify(cAdditionalData));
-                    //const donnees = JSON.parse(localStorage.getItem("cAdditionalData"));
+                    window.OGInfoCompteStorage.set("OGInfoCompte.DataComplement.Data", cAdditionalData);
 
                 }
                 break;
@@ -1120,7 +1258,7 @@ function initializeInfoComptePlus() {
                         let stStorage=spanStorage.trim().replace(/\./g, "");
                         stStorage = stStorage.replace(/\,/g, "");
                         Storage.StorageLC = toIntOrZero(stStorage);
-                        localStorage.setItem("cAdditionalDataStorage",JSON.stringify(Storage));
+                        window.OGInfoCompteStorage.set("OGInfoCompte.DataComplement.DataStorage", Storage);
                         showNotification("Storage set to : <br>StorageLC: "+Storage.StorageLC +"<br>"+Storage.KeyTime ,"info","Storage");
                     }
                 }
@@ -1136,7 +1274,7 @@ function initializeInfoComptePlus() {
                               const stNbExpe = stExpe.match(/\/(\d+)/)[1];
                               MxFleetSlot.MxFleetSlot = toIntOrZero(stNbFleet);
                               MxFleetSlot.MxExpeditions = toIntOrZero(stNbExpe);
-                              localStorage.setItem("cAdditionalDataF",JSON.stringify(MxFleetSlot));
+                              window.OGInfoCompteStorage.set("OGInfoCompte.DataComplement.DataF", MxFleetSlot);
                               showNotification("FleetSlots set to : <br>Fleet: "+MxFleetSlot.MxFleetSlot +"<br>Expeditions: "+MxFleetSlot.MxExpeditions+"<br>"+MxFleetSlot.KeyTime ,"info","MaxSlot");
                         }
 
@@ -1177,8 +1315,8 @@ function initializeInfoComptePlus() {
                                 }
                             });
                             }
-                        localStorage.setItem("cAdditionalListPlanets",JSON.stringify(LstPlanets));
-                        localStorage.setItem("cAdditionalActivePM",JSON.stringify(ActivePM));
+                        window.OGInfoCompteStorage.set("OGInfoCompte.DataComplement.ListPlanets", LstPlanets);
+                        window.OGInfoCompteStorage.set("OGInfoCompte.DataComplement.ActivePM", ActivePM);
                         showNotification("ListPlanet and ActivePM set to : <br>(Planet,Moons): "+LstPlanets.Planets.length + ","+ LstPlanets.Moons.filter(cp => cp !== 0).length +"<br>ActivePM:"+ ActivePM.Planet+","+ActivePM.Moon+"<br>"+ActivePM.KeyTime ,"info","Storage");
                         // console.log(ActivePM);
                         // console.log(LstPlanets);
@@ -1188,32 +1326,6 @@ function initializeInfoComptePlus() {
             //    break;
             case 80: //p
                 break;
-            case 68: { //d
-                if (e.target instanceof Element
-                    && e.target.closest("input, textarea, select, [contenteditable='true']")) {
-                    break;
-                }
-                const accountId = String(window.playerId || "");
-                if (!/^\d+$/.test(accountId)) {
-                    showNotification("Impossible d'identifier le compte pour effacer son stockage.", "error", "Storage");
-                    break;
-                }
-                const ownGalaxyStorageKey = `apiMonitorOwnGalaxyPlanetsV1:${window.location.host}:${accountId}`;
-                try {
-                    const hasGalaxyData = localStorage.getItem(ownGalaxyStorageKey) !== null;
-                    if (!hasGalaxyData) {
-                        showNotification("Aucune base Galaxy à effacer pour ce compte.", "info", "Storage");
-                        break;
-                    }
-                    if (!window.confirm("Effacer les données Galaxy enregistrées pour ce compte ?")) break;
-                    localStorage.removeItem(ownGalaxyStorageKey);
-                    showNotification("Base Galaxy effacée pour ce compte.", "success", "Storage");
-                } catch (error) {
-                    console.error("Impossible d'effacer le stockage Galaxy.", error);
-                    showNotification("Impossible d'effacer le stockage Galaxy.", "error", "Storage");
-                }
-                break;
-            }
             case 77: //m
                 break;
             case 84: //t
@@ -1389,8 +1501,7 @@ function initializeInfoComptePlus() {
                         let maxFleetSlots=0;
                         let maxExpeditionsSlots=0;
 
-                        if (localStorage.getItem("cAdditionalDataF")!=null)
-                            d = JSON.parse(localStorage.getItem("cAdditionalDataF"));
+                        d = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.DataF");
                         if (d!=null)
                             if (d.MxFleetSlot!=null) {
                                 maxFleetSlots = d.MxFleetSlot;
@@ -1492,8 +1603,7 @@ function initializeInfoComptePlus() {
                         let maxFleetSlots=0;
                         let maxExpeditionsSlots=0;
 
-                        if (localStorage.getItem("cAdditionalDataF")!=null)
-                            d = JSON.parse(localStorage.getItem("cAdditionalDataF"));
+                        d = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.DataF");
                         if (d!=null)
                             if (d.MxFleetSlot!=null) {
                                 maxFleetSlots = d.MxFleetSlot;
@@ -1550,17 +1660,7 @@ function initializeInfoComptePlus() {
 
                     }
                     else
-                        /*if(currentPage=="research") {
-                            if (document.querySelector('div#technologies_advanced ul li.technology[data-technology="108"] span span span.stockAmount')!=null) {
-                                let MxFleetSlot={ MxFleetSlot : 0, KeyTime : GetTimeObject()};
-                                MxFleetSlot.MxFleetSlot = toIntOrZero(document.querySelector('div#technologies_advanced ul li.technology[data-technology="108"] span span span.stockAmount').innerHTML) +1;
-                                localStorage.setItem("cAdditionalDataF",JSON.stringify(MxFleetSlot));
-                                showNotification("maxFleetSlots set to : "+MxFleetSlot.MxFleetSlot +"<br>"+MxFleetSlot.KeyTime ,"info","MaxSlot");
-                            }
-                        }
-                        else
-                        */
-                            if (currentPage=="galaxy") {
+                        if (currentPage=="galaxy") {
                                SendSpyProbes();
                             }
                 break;
@@ -1594,12 +1694,12 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.20";
-  const SCRIPT_VERSION_DATE = "07/12/2026 17:17";
-  const STORAGE_KEY = "apiMonitorEnabled";
-  const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
+  const SCRIPT_VERSION = window.OGInfoCompteStorage.version;
+  const SCRIPT_VERSION_DATE = window.OGInfoCompteStorage.versionDate;
+  const STORAGE_KEY = "OGInfoCompte.MonitorApi.Enabled";
+  const PANEL_VISIBILITY_STORAGE_KEY = "OGInfoCompte.MonitorApi.PanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
-  const ACTIVITY_MIN_DELAY_STORAGE_KEY = "apiMonitorActivityMinDelay";
+  const ACTIVITY_MIN_DELAY_STORAGE_KEY = "OGInfoCompte.MonitorApi.ActivityMinDelay";
   const DEFAULT_ACTIVITY_MIN_DELAY = 200;
   const MAX_ACTIVITY_MIN_DELAY = 2147483147;
   const IDLE_DELAY = 2000;
@@ -1619,9 +1719,9 @@ if (document.readyState === "loading") {
     "15": "Expedition"
   };
 
-  let enabled = localStorage.getItem(STORAGE_KEY) !== "false";
+  let enabled = window.OGInfoCompteStorage.get(STORAGE_KEY) !== false;
   let activityMinDelay = DEFAULT_ACTIVITY_MIN_DELAY;
-  const savedActivityMinDelay = localStorage.getItem(ACTIVITY_MIN_DELAY_STORAGE_KEY);
+  const savedActivityMinDelay = window.OGInfoCompteStorage.get(ACTIVITY_MIN_DELAY_STORAGE_KEY);
   if (savedActivityMinDelay !== null) {
     const parsedActivityMinDelay = Number(savedActivityMinDelay);
     if (Number.isSafeInteger(parsedActivityMinDelay)
@@ -1631,13 +1731,13 @@ if (document.readyState === "loading") {
     } else {
       console.error("La valeur minimale du délai Activity mémorisée est invalide.");
       showNotification("La valeur minimale du délai Activity mémorisée est invalide ; valeur par défaut rétablie.", "error", "Activity");
-      localStorage.removeItem(ACTIVITY_MIN_DELAY_STORAGE_KEY);
+      window.OGInfoCompteStorage.remove(ACTIVITY_MIN_DELAY_STORAGE_KEY);
     }
   }
-  const savedPanelVisibility = localStorage.getItem(PANEL_VISIBILITY_STORAGE_KEY);
+  const savedPanelVisibility = window.OGInfoCompteStorage.get(PANEL_VISIBILITY_STORAGE_KEY);
   let panelVisible = savedPanelVisibility === null
     ? enabled
-    : savedPanelVisibility === "true";
+    : savedPanelVisibility === true;
   let pending = 0;
   let pageRequestsPending = 0;
   let ok = 0;
@@ -1650,10 +1750,10 @@ if (document.readyState === "loading") {
   let spyReportViewElement = null;
   let spyMessagesOriginalStyles = null;
   const SPY_REPORT_TAB_CATEGORIES = ["EnnemySpy", "Target1", "Target2", "Target3", "Target4"];
-  const SPY_REPORT_SELECTED_CATEGORY_KEY = "cAdditionalSpyReportSelectedCategory";
+  const SPY_REPORT_SELECTED_CATEGORY_KEY = "OGInfoCompte.DataComplement.SpyReportSelectedCategory";
   let selectedSpyReportCategory = "Target1";
   try {
-    const savedCategory = localStorage.getItem(SPY_REPORT_SELECTED_CATEGORY_KEY);
+    const savedCategory = window.OGInfoCompteStorage.get(SPY_REPORT_SELECTED_CATEGORY_KEY);
     if (SPY_REPORT_TAB_CATEGORIES.includes(savedCategory)) {
       selectedSpyReportCategory = savedCategory;
     }
@@ -1736,7 +1836,7 @@ if (document.readyState === "loading") {
     }
 
     try {
-      localStorage.setItem(ACTIVITY_MIN_DELAY_STORAGE_KEY, String(value));
+      window.OGInfoCompteStorage.set(ACTIVITY_MIN_DELAY_STORAGE_KEY, value);
     } catch (error) {
       activityMinDelayInput.value = String(activityMinDelay);
       console.error("Impossible de mémoriser le délai minimal Activity.", error);
@@ -1916,7 +2016,7 @@ if (document.readyState === "loading") {
 
     panelVisible = !panelVisible;
     panel.style.display = panelVisible ? "block" : "none";
-    localStorage.setItem(PANEL_VISIBILITY_STORAGE_KEY, String(panelVisible));
+    window.OGInfoCompteStorage.set(PANEL_VISIBILITY_STORAGE_KEY, panelVisible);
   });
 
   // Vérifie si le compte à rebours est terminé
@@ -2201,7 +2301,7 @@ if (document.readyState === "loading") {
       tab.addEventListener("click", () => {
         selectedSpyReportCategory = category;
         try {
-          localStorage.setItem(SPY_REPORT_SELECTED_CATEGORY_KEY, category);
+          window.OGInfoCompteStorage.set(SPY_REPORT_SELECTED_CATEGORY_KEY, category);
         } catch (error) {
           console.error("Impossible de mémoriser l'onglet de rapports sélectionné.", error);
           showNotification("Impossible de mémoriser l'onglet sélectionné.","error","Spy reports");
@@ -2994,14 +3094,8 @@ if (document.readyState === "loading") {
     panelVisible = enabled;
     panel.style.display = panelVisible ? "block" : "none";
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      String(enabled)
-    );
-    localStorage.setItem(
-      PANEL_VISIBILITY_STORAGE_KEY,
-      String(panelVisible)
-    );
+    window.OGInfoCompteStorage.set(STORAGE_KEY, enabled);
+    window.OGInfoCompteStorage.set(PANEL_VISIBILITY_STORAGE_KEY, panelVisible);
 
     clearTimeout(idleTimer);
 
