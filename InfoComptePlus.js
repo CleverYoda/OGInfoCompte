@@ -1547,10 +1547,6 @@ function initializeInfoComptePlus() {
                 if (currentPage=="trader")
                    document.querySelector("a.pay").click();
                 break;
-            case 49: // 1 keyboard
-                console.log("currentPage: "+currentPage);
-                updateStatus();
-                break;
             //case 97: // 1 numpad
             default: break;
         }
@@ -1572,8 +1568,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.11";
-  const SCRIPT_VERSION_DATE = "07/12/2026 13:07";
+  const SCRIPT_VERSION = "1.0.12";
+  const SCRIPT_VERSION_DATE = "07/12/2026 13:12";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
