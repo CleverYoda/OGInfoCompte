@@ -1568,8 +1568,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.13";
-  const SCRIPT_VERSION_DATE = "07/12/2026 13:23";
+  const SCRIPT_VERSION = "1.0.14";
+  const SCRIPT_VERSION_DATE = "07/12/2026 13:44";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
@@ -2802,32 +2802,48 @@ if (document.readyState === "loading") {
     }
   };
 
-  let galaxySystemSubmitTimer = null;
+  let galaxySystemSubmitRunId = 0;
 
   function findGalaxySubmitButton(form) {
     return Array.from(form.querySelectorAll(".btn_blue[onclick]"))
       .find(button => button.getAttribute("onclick").trim() === "submitForm();");
   }
 
-  function submitGalaxySystemInput(form, systemInput) {
-    const submitButton = findGalaxySubmitButton(form);
-    if (!submitButton) {
-      console.error("Bouton de soumission Galaxy introuvable dans le formulaire.");
-      showNotification("Impossible de trouver le bouton de soumission Galaxy.", "error", "Scan");
-      return;
+  async function waitForGalaxyRequestsIdle(submitRunId) {
+    let idleSince = null;
+    while (submitRunId === galaxySystemSubmitRunId) {
+      if (document.readyState === "complete" && pageRequestsPending === 0) {
+        if (idleSince === null) idleSince = Date.now();
+        if (Date.now() - idleSince >= 500) return true;
+      } else {
+        idleSince = null;
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
     }
+    return false;
+  }
 
+  function submitGalaxySystemInput(systemInput) {
+    const submitRunId = ++galaxySystemSubmitRunId;
     systemInput.blur();
-    clearTimeout(galaxySystemSubmitTimer);
-    galaxySystemSubmitTimer = setTimeout(() => {
-      galaxySystemSubmitTimer = null;
-      if (!submitButton.isConnected) {
-        console.error("Le bouton de soumission Galaxy n'est plus disponible.");
-        showNotification("Le bouton de soumission Galaxy n'est plus disponible.", "error", "Scan");
+    waitForGalaxyRequestsIdle(submitRunId).then(isIdle => {
+      if (!isIdle || submitRunId !== galaxySystemSubmitRunId) return;
+
+      const currentForm = document.querySelector('form[name="galaform"]');
+      const currentInput = currentForm && currentForm.querySelector("#system_input");
+      if (!currentForm || !currentInput || currentInput.value.trim() !== "1") return;
+
+      const submitButton = findGalaxySubmitButton(currentForm);
+      if (!submitButton) {
+        console.error("Bouton de soumission Galaxy introuvable dans le formulaire.");
+        showNotification("Impossible de trouver le bouton de soumission Galaxy.", "error", "Scan");
         return;
       }
       submitButton.click();
-    }, 300);
+    }).catch(error => {
+      console.error("Impossible d'attendre la fin des requêtes Galaxy.", error);
+      showNotification("Erreur pendant l'attente des requêtes Galaxy.", "error", "Scan");
+    });
   }
 
   function installGalaxySystemInputHandler() {
@@ -2836,9 +2852,12 @@ if (document.readyState === "loading") {
     if (!form || !systemInput || systemInput.dataset.scanOneHandlerInstalled === "true") return;
 
     systemInput.dataset.scanOneHandlerInstalled = "true";
+    systemInput.addEventListener("input", () => {
+      if (systemInput.value.trim() !== "1") galaxySystemSubmitRunId++;
+    });
     systemInput.addEventListener("keyup", event => {
       if (event.key !== "1" || systemInput.value.trim() !== "1") return;
-      submitGalaxySystemInput(form, systemInput);
+      submitGalaxySystemInput(systemInput);
     });
   }
 
@@ -2878,7 +2897,7 @@ if (document.readyState === "loading") {
       return;
     }
 
-    submitGalaxySystemInput(form, systemInput);
+    submitGalaxySystemInput(systemInput);
   }
 
   let activityRunId = 0;
