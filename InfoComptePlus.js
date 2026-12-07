@@ -1568,8 +1568,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.16";
-  const SCRIPT_VERSION_DATE = "07/12/2026 15:12";
+  const SCRIPT_VERSION = "1.0.17";
+  const SCRIPT_VERSION_DATE = "07/12/2026 15:41";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
@@ -2861,9 +2861,28 @@ if (document.readyState === "loading") {
       currentInput.dispatchEvent(new Event("input", { bubbles: true }));
       currentInput.dispatchEvent(new Event("change", { bubbles: true }));
       sessionStorage.removeItem(SCAN_SYSTEM_ONE_STORAGE_KEY);
+
+      await waitForPageRequestsIdle(() => true);
+
+      const submitForm = document.querySelector('form[name="galaform"]');
+      const submitInput = submitForm && submitForm.querySelector("#system_input");
+      if (!submitForm || !submitInput || submitInput.value.trim() !== "1") {
+        console.error("Le formulaire Galaxy ou le système 1 n'est plus disponible après le chargement.");
+        showNotification("Le formulaire Galaxy n'est plus réglé sur le système 1 ; validation annulée.", "error", "Scan");
+        return;
+      }
+
+      const submitButton = Array.from(submitForm.querySelectorAll(".btn_blue[onclick]"))
+        .find(button => button.getAttribute("onclick").trim() === "submitForm();");
+      if (!submitButton) {
+        console.error("Bouton de validation Galaxy introuvable.");
+        showNotification("Impossible de trouver le bouton de validation Galaxy.", "error", "Scan");
+        return;
+      }
+      submitButton.click();
     } catch (error) {
-      console.error("Impossible de renseigner le système Galaxy après le chargement.", error);
-      showNotification("Impossible de renseigner le système Galaxy après le chargement.", "error", "Scan");
+      console.error("Impossible de renseigner et valider le système Galaxy après le chargement.", error);
+      showNotification("Impossible de renseigner et valider le système Galaxy.", "error", "Scan");
     } finally {
       scanSystemOnePending = false;
     }
