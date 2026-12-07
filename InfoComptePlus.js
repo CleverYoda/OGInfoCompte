@@ -1187,6 +1187,13 @@ function initializeInfoComptePlus() {
             //case 82: //r
             //    break;
             case 80: //p
+                if (currentPage=="galaxy"
+                    && !(e.target instanceof Element
+                        && e.target.closest("input, textarea, select, [contenteditable='true']"))
+                    && typeof window.startInfoComptePlusOwnGalaxyScan === "function") {
+                    e.preventDefault();
+                    window.startInfoComptePlusOwnGalaxyScan();
+                }
                 break;
             case 77: //m
                 break;
@@ -1568,13 +1575,14 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.17";
-  const SCRIPT_VERSION_DATE = "07/12/2026 15:41";
+  const SCRIPT_VERSION = "1.0.18";
+  const SCRIPT_VERSION_DATE = "07/12/2026 15:57";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
   const ACTIVITY_MIN_DELAY_STORAGE_KEY = "apiMonitorActivityMinDelay";
   const SCAN_SYSTEM_ONE_STORAGE_KEY = "apiMonitorScanSystemOne";
+  const OWN_GALAXY_PLANETS_STORAGE_KEY = "apiMonitorOwnGalaxyPlanetsV1";
   const DEFAULT_ACTIVITY_MIN_DELAY = 200;
   const MAX_ACTIVITY_MIN_DELAY = 2147483147;
   const IDLE_DELAY = 2000;
@@ -2887,6 +2895,277 @@ if (document.readyState === "loading") {
       scanSystemOnePending = false;
     }
   }
+
+  let ownGalaxyScanRunning = false;
+  let ownGalaxyScanRunId = 0;
+
+  function ownGalaxyStorageKey(accountId) {
+    return `${OWN_GALAXY_PLANETS_STORAGE_KEY}:${window.location.host}:${accountId}`;
+  }
+
+  function loadOwnGalaxyDatabase(storageKey, accountId) {
+    const serialized = localStorage.getItem(storageKey);
+    if (serialized === null) {
+      return {
+        schemaVersion: 1,
+        server: window.location.host,
+        accountId,
+        updatedAt: null,
+        galaxies: {}
+      };
+    }
+
+    const database = JSON.parse(serialized);
+    if (!database
+        || database.schemaVersion !== 1
+        || database.server !== window.location.host
+        || database.accountId !== accountId
+        || !database.galaxies
+        || typeof database.galaxies !== "object"
+        || Array.isArray(database.galaxies)) {
+      throw new Error("La base locale des planètes personnelles a un format invalide.");
+    }
+    return database;
+  }
+
+  function saveOwnGalaxyDatabase(storageKey, database) {
+    database.updatedAt = new Date().toISOString();
+    localStorage.setItem(storageKey, JSON.stringify(database));
+  }
+
+  function getOwnPlanetsFromGalaxy(galaxyTable, galaxy, system, scannedAt) {
+    const ownRows = Array.from(
+      galaxyTable.querySelectorAll(".galaxyRow.ctContentRow")
+    ).filter(row => row.querySelector(".cellPlayerName .ownPlayerRow"));
+
+    return ownRows.map(row => {
+      const position = Number(row.querySelector(".cellPosition")?.textContent.trim());
+      const planetElement = row.querySelector(".cellPlanet .microplanet[data-planet-id]");
+      const planetName = row.querySelector(".cellPlanetName")?.textContent.trim();
+      if (!Number.isInteger(position) || position < 1 || position > 15
+          || !planetElement || !planetName) {
+        throw new Error("Une ligne de planète personnelle est incomplète dans la galaxie.");
+      }
+
+      const moonElement = row.querySelector(".cellMoon .micromoon[data-moon-id]");
+      const activityElement = planetElement.querySelector(".activity");
+      const activityBucket = activityElement
+        ? Array.from(activityElement.classList).find(className => /^minute\d+$/.test(className)) || null
+        : null;
+      const coordinates = `${galaxy}:${system}:${position}`;
+
+      return {
+        coordinates,
+        galaxy,
+        system,
+        position,
+        planetName,
+        planetId: planetElement.getAttribute("data-planet-id"),
+        moon: moonElement ? {
+          present: true,
+          id: moonElement.getAttribute("data-moon-id"),
+          name: row.querySelector(".cellMoon .spaceObjectName")?.textContent.trim() || null
+        } : {
+          present: false,
+          id: null,
+          name: null
+        },
+        activity: activityBucket,
+        scannedAt
+      };
+    });
+  }
+
+  async function loadOwnGalaxySystem(galaxy, system, shouldContinue) {
+    const form = document.querySelector('form[name="galaform"]');
+    const galaxyInput = form && form.querySelector("#galaxy_input");
+    const systemInput = form && form.querySelector("#system_input");
+    if (!form || !galaxyInput || !systemInput) {
+      throw new Error("Le formulaire de navigation Galaxy est introuvable.");
+    }
+    if (Number(galaxyInput.value) !== galaxy) {
+      throw new Error("La galaxie sélectionnée a changé pendant le scan.");
+    }
+
+    const currentSystem = Number(systemInput.value);
+    if (currentSystem !== system) {
+      if (system === currentSystem + 1) {
+        const nextSystemButton = form.querySelector("span.galaxy_icons.next.ipiHintable");
+        if (!nextSystemButton) {
+          throw new Error("Le bouton du système Galaxy suivant est introuvable.");
+        }
+        nextSystemButton.click();
+      } else {
+        const submitButton = Array.from(form.querySelectorAll(".btn_blue[onclick]"))
+          .find(button => button.getAttribute("onclick").trim() === "submitForm();");
+        if (!submitButton) {
+          throw new Error("Le bouton de navigation Galaxy est introuvable.");
+        }
+        systemInput.value = String(system);
+        systemInput.dispatchEvent(new Event("input", { bubbles: true }));
+        systemInput.dispatchEvent(new Event("change", { bubbles: true }));
+        systemInput.blur();
+        await new Promise(resolve => setTimeout(resolve, 300));
+        if (!shouldContinue()) return false;
+        submitButton.click();
+      }
+    }
+
+    return waitForPageRequestsIdle(shouldContinue);
+  }
+
+  async function runOwnGalaxyPlanetScan(runId) {
+    let originalGalaxy = null;
+    let originalSystem = null;
+    let database = null;
+    let galaxyKey = null;
+    let galaxyDatabase = null;
+    let storageKey = null;
+    let scanFinished = false;
+    try {
+      const form = document.querySelector('form[name="galaform"]');
+      const galaxyInput = form && form.querySelector("#galaxy_input");
+      const systemInput = form && form.querySelector("#system_input");
+      const galaxy = Number(galaxyInput && galaxyInput.value);
+      const maxSystems = Number(window.maxSystems);
+      const accountId = String(window.playerId || "");
+      if (currentPage !== "galaxy" || !form || !galaxyInput || !systemInput
+          || !Number.isSafeInteger(galaxy) || galaxy < 1
+          || !Number.isSafeInteger(maxSystems) || maxSystems < 1
+          || !/^\d+$/.test(accountId)) {
+        throw new Error("Impossible de déterminer la galaxie, le compte ou le nombre de systèmes.");
+      }
+      originalGalaxy = galaxy;
+      originalSystem = Number(systemInput.value);
+      if (!Number.isSafeInteger(originalSystem) || originalSystem < 1 || originalSystem > maxSystems) {
+        throw new Error("Le système Galaxy actuellement affiché est invalide.");
+      }
+
+      storageKey = ownGalaxyStorageKey(accountId);
+      database = loadOwnGalaxyDatabase(storageKey, accountId);
+      galaxyKey = String(galaxy);
+      galaxyDatabase = database.galaxies[galaxyKey] || { planets: {} };
+      if (!galaxyDatabase.planets || typeof galaxyDatabase.planets !== "object"
+          || Array.isArray(galaxyDatabase.planets)) {
+        throw new Error("Les données locales de cette galaxie sont invalides.");
+      }
+      galaxyDatabase.scan = {
+        startedAt: new Date().toISOString(),
+        completedAt: null,
+        status: "in_progress",
+        maxSystems,
+        scannedSystems: []
+      };
+      database.galaxies[galaxyKey] = galaxyDatabase;
+      saveOwnGalaxyDatabase(storageKey, database);
+
+      for (let system = 1; system <= maxSystems; system++) {
+        if (runId !== ownGalaxyScanRunId) {
+          galaxyDatabase.scan.status = "cancelled";
+          break;
+        }
+        const systemLoaded = await loadOwnGalaxySystem(
+          galaxy,
+          system,
+          () => runId === ownGalaxyScanRunId
+        );
+        if (!systemLoaded) {
+          galaxyDatabase.scan.status = "cancelled";
+          break;
+        }
+
+        const currentTable = document.querySelector(".galaxyTable");
+        const currentSystemInput = document.querySelector('form[name="galaform"] #system_input');
+        const coordinateMarker = currentTable
+          && currentTable.querySelector(".galaxyRow.ctContentRow .cellAlliance .ogl-colors[data-coords]");
+        const loadedCoordinates = coordinateMarker && coordinateMarker.getAttribute("data-coords");
+        if (!currentTable
+            || Number(currentSystemInput && currentSystemInput.value) !== system
+            || !loadedCoordinates
+            || !loadedCoordinates.startsWith(`${galaxy}:${system}:`)) {
+          throw new Error(`Le contenu du système ${system} ne s'est pas chargé correctement.`);
+        }
+
+        const scannedAt = new Date().toISOString();
+        const ownPlanets = getOwnPlanetsFromGalaxy(currentTable, galaxy, system, scannedAt);
+        for (const [coordinates, planet] of Object.entries(galaxyDatabase.planets)) {
+          if (planet.galaxy === galaxy && planet.system === system) {
+            delete galaxyDatabase.planets[coordinates];
+          }
+        }
+        ownPlanets.forEach(planet => {
+          galaxyDatabase.planets[planet.coordinates] = planet;
+        });
+        galaxyDatabase.scan.scannedSystems.push(system);
+        saveOwnGalaxyDatabase(storageKey, database);
+        if (runId !== ownGalaxyScanRunId) {
+          galaxyDatabase.scan.status = "cancelled";
+          break;
+        }
+      }
+
+      if (galaxyDatabase.scan.status === "in_progress") {
+        galaxyDatabase.scan.status = "complete";
+        galaxyDatabase.scan.completedAt = new Date().toISOString();
+        scanFinished = true;
+      }
+      saveOwnGalaxyDatabase(storageKey, database);
+
+      if (scanFinished) {
+        showNotification(
+          `Scan terminé : ${Object.keys(galaxyDatabase.planets).length} planète(s) personnelle(s) enregistrée(s) dans la galaxie ${galaxy}.`,
+          "success",
+          "Scan"
+        );
+      } else {
+        showNotification("Scan annulé ; les systèmes déjà parcourus sont enregistrés.", "info", "Scan");
+      }
+    } catch (error) {
+      console.error("Échec du scan des planètes personnelles de la galaxie.", error);
+      showNotification(`Échec du scan : ${error.message}`, "error", "Scan");
+      if (database && galaxyDatabase && galaxyDatabase.scan && storageKey && galaxyKey) {
+        galaxyDatabase.scan.status = "failed";
+        database.galaxies[galaxyKey] = galaxyDatabase;
+        try {
+          saveOwnGalaxyDatabase(storageKey, database);
+        } catch (saveError) {
+          console.error("Impossible d'enregistrer l'état d'échec du scan.", saveError);
+        }
+      }
+    } finally {
+      if (runId === ownGalaxyScanRunId && originalSystem !== null) {
+        try {
+          const currentForm = document.querySelector('form[name="galaform"]');
+          const currentGalaxy = Number(currentForm && currentForm.querySelector("#galaxy_input")?.value);
+          const currentSystem = Number(currentForm && currentForm.querySelector("#system_input")?.value);
+          if (currentGalaxy === originalGalaxy
+              && Number.isSafeInteger(currentGalaxy)
+              && Number.isSafeInteger(currentSystem)
+              && currentSystem !== originalSystem) {
+            await loadOwnGalaxySystem(currentGalaxy, originalSystem, () => true);
+          }
+        } catch (error) {
+          console.error("Impossible de revenir au système affiché avant le scan.", error);
+          showNotification("Impossible de revenir au système initial après le scan.", "error", "Scan");
+        }
+      }
+      ownGalaxyScanRunning = false;
+    }
+  }
+
+  function startOwnGalaxyPlanetScan() {
+    if (ownGalaxyScanRunning) {
+      ownGalaxyScanRunId++;
+      showNotification("Annulation du scan demandée.", "info", "Scan");
+      return;
+    }
+    ownGalaxyScanRunning = true;
+    const runId = ++ownGalaxyScanRunId;
+    showNotification("Scan des planètes personnelles de la galaxie en cours. Appuyez sur P pour l'annuler.", "info", "Scan");
+    runOwnGalaxyPlanetScan(runId);
+  }
+
+  window.startInfoComptePlusOwnGalaxyScan = startOwnGalaxyPlanetScan;
 
   let activityRunId = 0;
   let activityTimer = null;
