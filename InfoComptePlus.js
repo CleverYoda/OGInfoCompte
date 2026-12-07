@@ -1568,8 +1568,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.12";
-  const SCRIPT_VERSION_DATE = "07/12/2026 13:12";
+  const SCRIPT_VERSION = "1.0.13";
+  const SCRIPT_VERSION_DATE = "07/12/2026 13:23";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
@@ -2802,6 +2802,46 @@ if (document.readyState === "loading") {
     }
   };
 
+  let galaxySystemSubmitTimer = null;
+
+  function findGalaxySubmitButton(form) {
+    return Array.from(form.querySelectorAll(".btn_blue[onclick]"))
+      .find(button => button.getAttribute("onclick").trim() === "submitForm();");
+  }
+
+  function submitGalaxySystemInput(form, systemInput) {
+    const submitButton = findGalaxySubmitButton(form);
+    if (!submitButton) {
+      console.error("Bouton de soumission Galaxy introuvable dans le formulaire.");
+      showNotification("Impossible de trouver le bouton de soumission Galaxy.", "error", "Scan");
+      return;
+    }
+
+    systemInput.blur();
+    clearTimeout(galaxySystemSubmitTimer);
+    galaxySystemSubmitTimer = setTimeout(() => {
+      galaxySystemSubmitTimer = null;
+      if (!submitButton.isConnected) {
+        console.error("Le bouton de soumission Galaxy n'est plus disponible.");
+        showNotification("Le bouton de soumission Galaxy n'est plus disponible.", "error", "Scan");
+        return;
+      }
+      submitButton.click();
+    }, 300);
+  }
+
+  function installGalaxySystemInputHandler() {
+    const form = document.querySelector('form[name="galaform"]');
+    const systemInput = form && form.querySelector("#system_input");
+    if (!form || !systemInput || systemInput.dataset.scanOneHandlerInstalled === "true") return;
+
+    systemInput.dataset.scanOneHandlerInstalled = "true";
+    systemInput.addEventListener("keyup", event => {
+      if (event.key !== "1" || systemInput.value.trim() !== "1") return;
+      submitGalaxySystemInput(form, systemInput);
+    });
+  }
+
   function submitScanSystemOne(retries = 100) {
     let scanRequested;
     try {
@@ -2815,8 +2855,6 @@ if (document.readyState === "loading") {
 
     const form = document.querySelector('form[name="galaform"]');
     const systemInput = form && form.querySelector("#system_input");
-    const submitButton = form && Array.from(form.querySelectorAll(".btn_blue[onclick]"))
-      .find(button => button.getAttribute("onclick").trim() === "submitForm();");
     if (!form || !systemInput) {
       if (retries > 0) {
         setTimeout(() => submitScanSystemOne(retries - 1), 100);
@@ -2827,17 +2865,10 @@ if (document.readyState === "loading") {
       showNotification("Impossible de trouver le champ système du formulaire Galaxy.", "error", "Scan");
       return;
     }
-    if (!submitButton) {
-      sessionStorage.removeItem(SCAN_SYSTEM_ONE_STORAGE_KEY);
-      console.error("Bouton de soumission Galaxy introuvable dans le formulaire.");
-      showNotification("Impossible de trouver le bouton de soumission Galaxy.", "error", "Scan");
-      return;
-    }
-
+    installGalaxySystemInputHandler();
     systemInput.value = "1";
     systemInput.dispatchEvent(new Event("input", { bubbles: true }));
     systemInput.dispatchEvent(new Event("change", { bubbles: true }));
-    systemInput.focus();
 
     try {
       sessionStorage.removeItem(SCAN_SYSTEM_ONE_STORAGE_KEY);
@@ -2847,7 +2878,7 @@ if (document.readyState === "loading") {
       return;
     }
 
-    submitButton.click();
+    submitGalaxySystemInput(form, systemInput);
   }
 
   let activityRunId = 0;
@@ -3080,6 +3111,11 @@ if (document.readyState === "loading") {
   if (savedActivityState) {
     activityToggle.checked = true;
     runActivityStep();
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", installGalaxySystemInputHandler, { once: true });
+  } else {
+    installGalaxySystemInputHandler();
   }
   submitScanSystemOne();
 
