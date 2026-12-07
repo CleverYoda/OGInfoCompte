@@ -1572,8 +1572,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.10";
-  const SCRIPT_VERSION_DATE = "06/12/2026 22:22";
+  const SCRIPT_VERSION = "1.0.11";
+  const SCRIPT_VERSION_DATE = "07/12/2026 13:07";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
@@ -2819,6 +2819,8 @@ if (document.readyState === "loading") {
 
     const form = document.querySelector('form[name="galaform"]');
     const systemInput = form && form.querySelector("#system_input");
+    const submitButton = form && Array.from(form.querySelectorAll(".btn_blue[onclick]"))
+      .find(button => button.getAttribute("onclick").trim() === "submitForm();");
     if (!form || !systemInput) {
       if (retries > 0) {
         setTimeout(() => submitScanSystemOne(retries - 1), 100);
@@ -2827,6 +2829,12 @@ if (document.readyState === "loading") {
       sessionStorage.removeItem(SCAN_SYSTEM_ONE_STORAGE_KEY);
       console.error("Formulaire Galaxy ou champ system_input introuvable.");
       showNotification("Impossible de trouver le champ système du formulaire Galaxy.", "error", "Scan");
+      return;
+    }
+    if (!submitButton) {
+      sessionStorage.removeItem(SCAN_SYSTEM_ONE_STORAGE_KEY);
+      console.error("Bouton de soumission Galaxy introuvable dans le formulaire.");
+      showNotification("Impossible de trouver le bouton de soumission Galaxy.", "error", "Scan");
       return;
     }
 
@@ -2843,14 +2851,7 @@ if (document.readyState === "loading") {
       return;
     }
 
-    if (typeof window.submitForm === "function") {
-      window.submitForm();
-    } else if (typeof form.requestSubmit === "function") {
-      form.requestSubmit();
-    } else {
-      console.error("Aucun mécanisme d'envoi disponible pour le formulaire Galaxy.");
-      showNotification("Impossible d'envoyer le formulaire Galaxy avec le système 1.", "error", "Scan");
-    }
+    submitButton.click();
   }
 
   let activityRunId = 0;
