@@ -1188,6 +1188,32 @@ function initializeInfoComptePlus() {
             //    break;
             case 80: //p
                 break;
+            case 68: { //d
+                if (e.target instanceof Element
+                    && e.target.closest("input, textarea, select, [contenteditable='true']")) {
+                    break;
+                }
+                const accountId = String(window.playerId || "");
+                if (!/^\d+$/.test(accountId)) {
+                    showNotification("Impossible d'identifier le compte pour effacer son stockage.", "error", "Storage");
+                    break;
+                }
+                const ownGalaxyStorageKey = `apiMonitorOwnGalaxyPlanetsV1:${window.location.host}:${accountId}`;
+                try {
+                    const hasGalaxyData = localStorage.getItem(ownGalaxyStorageKey) !== null;
+                    if (!hasGalaxyData) {
+                        showNotification("Aucune base Galaxy à effacer pour ce compte.", "info", "Storage");
+                        break;
+                    }
+                    if (!window.confirm("Effacer les données Galaxy enregistrées pour ce compte ?")) break;
+                    localStorage.removeItem(ownGalaxyStorageKey);
+                    showNotification("Base Galaxy effacée pour ce compte.", "success", "Storage");
+                } catch (error) {
+                    console.error("Impossible d'effacer le stockage Galaxy.", error);
+                    showNotification("Impossible d'effacer le stockage Galaxy.", "error", "Storage");
+                }
+                break;
+            }
             case 77: //m
                 break;
             case 84: //t
@@ -1568,8 +1594,8 @@ if (document.readyState === "loading") {
   if (window.apiMonitorInstalled) return;
   window.apiMonitorInstalled = true;
 
-  const SCRIPT_VERSION = "1.0.19";
-  const SCRIPT_VERSION_DATE = "07/12/2026 17:06";
+  const SCRIPT_VERSION = "1.0.20";
+  const SCRIPT_VERSION_DATE = "07/12/2026 17:17";
   const STORAGE_KEY = "apiMonitorEnabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "apiMonitorPanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
