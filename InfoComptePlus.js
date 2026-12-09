@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.22";
-  const VERSION_DATE = "09/12/2026 23:26";
+  const VERSION = "1.0.23";
+  const VERSION_DATE = "09/12/2026 23:34";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -860,6 +860,17 @@ function initializeInfoComptePlus() {
           && (activeElement.matches("input, textarea, select") || activeElement.isContentEditable)) return;
 
       const firstMessage = document.querySelector("table.ogl-spyTable tbody tr");
+      if (optionClass === "icon_trash" && firstMessage) {
+          const reportId = firstMessage.getAttribute("data-report-id");
+          if (!reportId) return;
+
+          const deleteButton = Array.from(document.querySelectorAll(
+              "div.msgFilteredHeaderRow > div.msgFilteredHeaderDeleteAction button.custom_btn.tooltip.msgDeleteBtn[data-message-id]"
+          )).find(button => button.getAttribute("data-message-id") === reportId);
+          if (deleteButton) deleteButton.click();
+          return;
+      }
+
       const optionButton = firstMessage
           && firstMessage.querySelector(`td.ogl-spyOptions button.icon.${optionClass}`);
       if (optionButton) optionButton.click();
