@@ -853,6 +853,18 @@ function initializeInfoComptePlus() {
       return message.querySelector("button.msgDeleteBtn[data-message-id], button.msgDeleteBtn");
   }
 
+  function clickFirstSpyMessageOption(optionClass) {
+      if (currentPage !== "messages") return;
+      const activeElement = document.activeElement;
+      if (activeElement
+          && (activeElement.matches("input, textarea, select") || activeElement.isContentEditable)) return;
+
+      const firstMessage = document.querySelector("table.ogl-spyTable tbody tr");
+      const optionButton = firstMessage
+          && firstMessage.querySelector(`td.ogl-spyOptions button.icon.${optionClass}`);
+      if (optionButton) optionButton.click();
+  }
+
   async function processSpyReports() {
       if (currentPage !== "messages" || spyReportProcessing) return;
       spyReportProcessing = true;
@@ -1332,6 +1344,12 @@ function initializeInfoComptePlus() {
                 if (currentPage=="messages") {
                     toggleSpyReportList();
                 }
+                break;
+            case 69: //e
+                clickFirstSpyMessageOption("icon_eye");
+                break;
+            case 68: //d
+                clickFirstSpyMessageOption("icon_trash");
                 break;
             case 70: //f
                 break;
