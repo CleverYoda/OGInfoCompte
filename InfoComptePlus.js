@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.28";
-  const VERSION_DATE = "10/12/2026 01:38";
+  const VERSION = "1.0.29";
+  const VERSION_DATE = "10/12/2026 01:46";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -908,7 +908,7 @@ function initializeInfoComptePlus() {
           const levelPrefix = prefix || document.createElement("span");
           levelPrefix.className = "ogi-mine-level-prefix ogl-tooltipLeft";
           levelPrefix.textContent = `${score} `;
-          levelPrefix.title = `Mines métal-cristal-deutérium ; score = ${deuterium}×3 + ${crystal}×1,5 + ${metal}`;
+          levelPrefix.title = `M-C-D : ${metal}-${crystal}-${deuterium} ; score = ${deuterium}×3 + ${crystal}×1,5 + ${metal}`;
           if (!prefix) nameCell.insertBefore(levelPrefix, nameCell.firstChild);
       });
   }
