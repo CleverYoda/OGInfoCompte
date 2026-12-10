@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.34";
-  const VERSION_DATE = "10/12/2026 16:55";
+  const VERSION = "1.0.35";
+  const VERSION_DATE = "10/12/2026 18:26";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -1777,6 +1777,7 @@ if (document.readyState === "loading") {
   const PANEL_VISIBILITY_STORAGE_KEY = "OGInfoCompte.MonitorApi.PanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
   const ACTIVITY_RESOURCE_SUMMARY_KEY = "apiMonitorActivityResourcesV1";
+  const SLOTS_MONITOR_STORAGE_KEY = "apiMonitorSlotsEnabledV1";
   const ACTIVITY_MIN_DELAY_STORAGE_KEY = "OGInfoCompte.MonitorApi.ActivityMinDelay";
   const DEFAULT_ACTIVITY_MIN_DELAY = 200;
   const MAX_ACTIVITY_MIN_DELAY = 2147483147;
@@ -1824,6 +1825,9 @@ if (document.readyState === "loading") {
   let idleTimer = null;
   let detailsVisible = true;
   let lastFleetRefresh = null;
+  let slotCapacities = { fleet: null, expedition: null };
+  let slotsRefreshInterval = null;
+  let slotCapacityWarningShown = false;
   let messageHolderForReports = null;
   let spyReportViewElement = null;
   let spyMessagesOriginalStyles = null;
@@ -1939,6 +1943,24 @@ if (document.readyState === "loading") {
   });
   activityLabel.append(activityToggle, document.createTextNode("Activity"));
 
+  const slotsLabel = document.createElement("label");
+  Object.assign(slotsLabel.style, {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+    cursor: "pointer"
+  });
+  const slotsToggle = document.createElement("input");
+  slotsToggle.type = "checkbox";
+  slotsToggle.setAttribute("aria-label", "Activer le comptage des slots");
+  try {
+    slotsToggle.checked = sessionStorage.getItem(SLOTS_MONITOR_STORAGE_KEY) === "true";
+  } catch (error) {
+    console.error("Impossible de lire l'état du compteur Slots.", error);
+    showNotification("Impossible de lire l'état du compteur Slots.", "error", "Slots");
+  }
+  slotsLabel.append(slotsToggle, document.createTextNode("Slots"));
+
   const activityStatus = document.createElement("div");
   Object.assign(activityStatus.style, {
     display: "none",
@@ -1972,12 +1994,74 @@ if (document.readyState === "loading") {
     document.createTextNode(")")
   );
 
-  const activityResourceSummaryElement = document.createElement("div");
+  const slotsRow = document.createElement("div");
+  Object.assign(slotsRow.style, {
+    display: "flex",
+    alignItems: "center",
+    marginBottom: "2px",
+    color: "#fff"
+  });
+  slotsRow.appendChild(slotsLabel);
+  slotsToggle.addEventListener("change", () => {
+    if (slotsToggle.checked) {
+      startSlotsMonitor();
+    } else {
+      stopSlotsMonitor();
+    }
+  });
+
+  const activityResourceSummaryElement = document.createElement("table");
   Object.assign(activityResourceSummaryElement.style, {
-    marginBottom: "6px",
+    width: "100%",
+    marginBottom: "2px",
+    borderCollapse: "collapse",
+    tableLayout: "fixed",
     color: "#fff",
-    font: "10px Arial, sans-serif",
-    whiteSpace: "pre-line"
+    font: "10px Arial, sans-serif"
+  });
+  const activityResourceValues = {};
+  ["M", "C", "D"].forEach((label, index) => {
+    const resource = ["metal", "crystal", "deuterium"][index];
+    const row = activityResourceSummaryElement.insertRow();
+    const labelCell = row.insertCell();
+    labelCell.textContent = `${label} :`;
+    const valueCell = row.insertCell();
+    Object.assign(valueCell.style, {
+      textAlign: "right",
+      whiteSpace: "nowrap",
+      fontVariantNumeric: "tabular-nums"
+    });
+    activityResourceValues[resource] = valueCell;
+  });
+
+  const activityResourceTimestampElement = document.createElement("div");
+  Object.assign(activityResourceTimestampElement.style, {
+    marginBottom: "6px",
+    color: "#aaa",
+    font: "9px Arial, sans-serif"
+  });
+
+  const slotsSummaryElement = document.createElement("table");
+  Object.assign(slotsSummaryElement.style, {
+    width: "100%",
+    marginBottom: "6px",
+    borderCollapse: "collapse",
+    tableLayout: "fixed",
+    color: "#fff",
+    font: "10px Arial, sans-serif"
+  });
+  const slotsDisplayValues = {};
+  [["Flottes", "fleet"], ["Expéditions", "expedition"]].forEach(([label, key]) => {
+    const row = slotsSummaryElement.insertRow();
+    row.insertCell().textContent = `${label} :`;
+    const valueCell = row.insertCell();
+    valueCell.textContent = "-- / --";
+    Object.assign(valueCell.style, {
+      textAlign: "right",
+      whiteSpace: "nowrap",
+      fontVariantNumeric: "tabular-nums"
+    });
+    slotsDisplayValues[key] = valueCell;
   });
 
   function createPanelSeparator() {
@@ -2085,6 +2169,9 @@ if (document.readyState === "loading") {
     activitySeparator,
     activityRow,
     activityResourceSummaryElement,
+    activityResourceTimestampElement,
+    slotsRow,
+    slotsSummaryElement,
     activityStatus,
     pageSourceLink,
     header,
@@ -2112,7 +2199,7 @@ if (document.readyState === "loading") {
 
     if (!countDown) return false;
 
-    return countDown.textContent.trim().toLowerCase() === "done";
+    return /^(done|terminé)$/i.test(countDown.textContent.trim());
   }
 
   // Comptage des flottes par ID
@@ -2212,6 +2299,131 @@ if (document.readyState === "loading") {
 
     return stats;
   }
+
+  function parseSlotCounter(element) {
+    if (!element) return null;
+    const match = element.textContent.match(/(\d+)\s*\/\s*(\d+)/);
+    if (!match) return null;
+    const used = Number(match[1]);
+    const total = Number(match[2]);
+    return Number.isSafeInteger(used) && Number.isSafeInteger(total)
+      ? { used, total }
+      : null;
+  }
+
+  function getLiveSlotCapacities() {
+    const counters = Array.from(document.querySelectorAll("#slots span.tooltip.advice"));
+    if (counters.length < 2) return null;
+    const fleetCounter = counters.find(counter =>
+      /fleet slots/i.test(counter.getAttribute("data-tooltip-title") || "")
+    ) || counters.find(counter => /fleets\s*:/i.test(counter.textContent)) || counters[0];
+    const expeditionCounter = counters.find(counter =>
+      /expedition slots/i.test(counter.getAttribute("data-tooltip-title") || "")
+    ) || counters.find(counter => /expeditions\s*:/i.test(counter.textContent)) || counters[1];
+    const fleet = parseSlotCounter(fleetCounter);
+    const expedition = parseSlotCounter(expeditionCounter);
+    return fleet && expedition
+      ? { fleet: fleet.total, expedition: expedition.total }
+      : null;
+  }
+
+  function loadSavedSlotCapacities() {
+    let saved;
+    try {
+      saved = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.DataF");
+    } catch (error) {
+      console.error("Impossible de lire les capacités de slots mémorisées.", error);
+      showNotification("Impossible de lire les capacités de slots mémorisées.", "error", "Slots");
+      return;
+    }
+    if (!saved || typeof saved !== "object") return;
+    const fleet = Number(saved.MxFleetSlot);
+    const expedition = Number(saved.MxExpeditions);
+    if (Number.isSafeInteger(fleet) && fleet > 0) slotCapacities.fleet = fleet;
+    if (Number.isSafeInteger(expedition) && expedition > 0) slotCapacities.expedition = expedition;
+  }
+
+  function persistSlotCapacities(capacities) {
+    try {
+      const saved = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.DataF");
+      const previous = saved && typeof saved === "object" ? saved : {};
+      window.OGInfoCompteStorage.set("OGInfoCompte.DataComplement.DataF", {
+        ...previous,
+        MxFleetSlot: capacities.fleet,
+        MxExpeditions: capacities.expedition,
+        KeyTime: GetTimeObject()
+      });
+    } catch (error) {
+      console.error("Impossible de mémoriser les capacités de slots.", error);
+      showNotification("Impossible de mémoriser les capacités de slots.", "error", "Slots");
+    }
+  }
+
+  function updateSlotCapacitiesFromPage() {
+    const liveCapacities = getLiveSlotCapacities();
+    if (liveCapacities
+        && (liveCapacities.fleet !== slotCapacities.fleet
+          || liveCapacities.expedition !== slotCapacities.expedition)) {
+      slotCapacities = liveCapacities;
+      persistSlotCapacities(liveCapacities);
+    }
+  }
+
+  function refreshSlotsDisplay() {
+    updateSlotCapacitiesFromPage();
+
+    if (!document.querySelector("#eventContent")) {
+      slotsDisplayValues.fleet.textContent = `-- / ${slotCapacities.fleet ?? "--"}`;
+      slotsDisplayValues.expedition.textContent = `-- / ${slotCapacities.expedition ?? "--"}`;
+      return;
+    }
+
+    const stats = getFleetStats();
+    const expeditionStats = stats.missions.Expedition || { active: 0, returning: 0 };
+    const fleetUsed = stats.active + stats.returning;
+    const expeditionUsed = expeditionStats.active + expeditionStats.returning;
+    slotsDisplayValues.fleet.textContent = `${fleetUsed} / ${slotCapacities.fleet ?? "--"}`;
+    slotsDisplayValues.expedition.textContent = `${expeditionUsed} / ${slotCapacities.expedition ?? "--"}`;
+  }
+
+  function startSlotsMonitor(persist = true) {
+    if (slotsRefreshInterval !== null) return;
+    if (persist) {
+      try {
+        sessionStorage.setItem(SLOTS_MONITOR_STORAGE_KEY, "true");
+      } catch (error) {
+        slotsToggle.checked = false;
+        console.error("Impossible d'enregistrer l'activation du compteur Slots.", error);
+        showNotification("Impossible d'enregistrer l'activation du compteur Slots.", "error", "Slots");
+        return;
+      }
+    }
+    refreshSlotsDisplay();
+    if ((slotCapacities.fleet === null || slotCapacities.expedition === null)
+        && !slotCapacityWarningShown) {
+      slotCapacityWarningShown = true;
+      showNotification("Capacité inconnue : ouvrez Fleet une fois pour mémoriser le nombre total de slots.", "warning", "Slots");
+    }
+    slotsRefreshInterval = setInterval(refreshSlotsDisplay, 500);
+  }
+
+  function stopSlotsMonitor(persist = true) {
+    if (slotsRefreshInterval !== null) {
+      clearInterval(slotsRefreshInterval);
+      slotsRefreshInterval = null;
+    }
+    if (persist) {
+      try {
+        sessionStorage.setItem(SLOTS_MONITOR_STORAGE_KEY, "false");
+      } catch (error) {
+        console.error("Impossible d'enregistrer la désactivation du compteur Slots.", error);
+        showNotification("Impossible d'enregistrer la désactivation du compteur Slots.", "error", "Slots");
+      }
+    }
+  }
+
+  loadSavedSlotCapacities();
+  updateSlotCapacitiesFromPage();
 
   // Formate la date avec les millisecondes
   function formatTimestamp(date) {
@@ -3018,14 +3230,17 @@ if (document.readyState === "loading") {
 
   function renderActivityResourceSummary(summary) {
     if (!summary) {
-      activityResourceSummaryElement.textContent = "M : données indisponibles\nC : données indisponibles\nD : données indisponibles\nActualisé : --/--/---- --:--:--";
+      Object.values(activityResourceValues).forEach(cell => {
+        cell.textContent = "Indisponible";
+      });
+      activityResourceTimestampElement.textContent = "Actualisé : --/--/---- --:--:--";
       return;
     }
-    activityResourceSummaryElement.textContent =
-      `M : ${formatActivityResource(summary.totals.metal)}\n`
-      + `C : ${formatActivityResource(summary.totals.crystal)}\n`
-      + `D : ${formatActivityResource(summary.totals.deuterium)}\n`
-      + `Actualisé : ${formatActivityResourceTimestamp(summary.updatedAt)}`;
+    ["metal", "crystal", "deuterium"].forEach(resource => {
+      activityResourceValues[resource].textContent = formatActivityResource(summary.totals[resource]);
+    });
+    activityResourceTimestampElement.textContent =
+      `Actualisé : ${formatActivityResourceTimestamp(summary.updatedAt)}`;
   }
 
   function saveActivityResourceSummary(summary) {
@@ -3444,6 +3659,9 @@ if (document.readyState === "loading") {
   if (savedActivityState) {
     activityToggle.checked = true;
     runActivityStep();
+  }
+  if (slotsToggle.checked) {
+    startSlotsMonitor(false);
   }
   // Déplier / replier les détails
   fleetButton.addEventListener("click", () => {
