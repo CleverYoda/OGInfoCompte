@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.36";
-  const VERSION_DATE = "10/12/2026 18:51";
+  const VERSION = "1.0.37";
+  const VERSION_DATE = "10/12/2026 19:18";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -2425,7 +2425,7 @@ if (document.readyState === "loading") {
       slotCapacityWarningShown = true;
       showNotification("Capacité inconnue : ouvrez Fleet une fois pour mémoriser le nombre total de slots.", "warning", "Slots");
     }
-    slotsRefreshInterval = setInterval(refreshSlotsDisplay, 500);
+    slotsRefreshInterval = setInterval(refreshSlotsDisplay, 1200);
   }
 
   function stopSlotsMonitor(persist = true) {
