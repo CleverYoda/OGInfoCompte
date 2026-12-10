@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.25";
-  const VERSION_DATE = "10/12/2026 00:37";
+  const VERSION = "1.0.26";
+  const VERSION_DATE = "10/12/2026 01:02";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -874,6 +874,43 @@ function initializeInfoComptePlus() {
       if (optionButton) optionButton.click();
   }
 
+  function prefixSpyTablePlayersWithMineLevels() {
+      if (currentPage !== "messages") return;
+      const activeElement = document.activeElement;
+      if (activeElement
+          && (activeElement.matches("input, textarea, select") || activeElement.isContentEditable)) return;
+
+      const messagesById = new Map(
+          Array.from(document.querySelectorAll("#messages div.messagesHolder div.msg[data-msg-id]"))
+              .map(message => [message.getAttribute("data-msg-id"), message])
+      );
+      document.querySelectorAll("table.ogl-spyTable tbody tr[data-report-id]").forEach(row => {
+          const nameCell = row.querySelector("td.ogl-name");
+          const reportId = row.getAttribute("data-report-id");
+          const message = messagesById.get(reportId);
+          const rawBuildingsElement = message && message.querySelector(".rawMessageData[data-raw-buildings]");
+          const buildings = rawBuildingsElement
+              ? getSpyJsonValue(rawBuildingsElement.getAttribute("data-raw-buildings"))
+              : null;
+          const levels = buildings && ["1", "2", "3"].map(id => Number(buildings[id]));
+          const prefix = nameCell && nameCell.querySelector("span.ogi-mine-level-prefix");
+
+          if (!nameCell) return;
+          if (!levels || levels.some(level => !Number.isSafeInteger(level) || level < 0)) {
+              if (prefix) prefix.remove();
+              return;
+          }
+
+          const [metal, crystal, deuterium] = levels;
+          const score = deuterium * 3 + crystal * 1.5 + metal;
+          const levelPrefix = prefix || document.createElement("span");
+          levelPrefix.className = "ogi-mine-level-prefix";
+          levelPrefix.textContent = `${metal}-${crystal}-${deuterium}-${score} `;
+          levelPrefix.title = `Mines métal-cristal-deutérium ; score = ${deuterium}×3 + ${crystal}×1,5 + ${metal}`;
+          if (!prefix) nameCell.insertBefore(levelPrefix, nameCell.firstChild);
+      });
+  }
+
   async function processSpyReports() {
       if (currentPage !== "messages" || spyReportProcessing) return;
       spyReportProcessing = true;
@@ -1348,6 +1385,7 @@ function initializeInfoComptePlus() {
             case 80: //p
                 break;
             case 77: //m
+                prefixSpyTablePlayersWithMineLevels();
                 break;
             case 84: //t
                 if (currentPage=="messages") {
