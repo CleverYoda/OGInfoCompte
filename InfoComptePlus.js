@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.35";
-  const VERSION_DATE = "10/12/2026 18:26";
+  const VERSION = "1.0.36";
+  const VERSION_DATE = "10/12/2026 18:51";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -1827,6 +1827,7 @@ if (document.readyState === "loading") {
   let lastFleetRefresh = null;
   let slotCapacities = { fleet: null, expedition: null };
   let slotsRefreshInterval = null;
+  let slotsRefreshIndicatorTimer = null;
   let slotCapacityWarningShown = false;
   let messageHolderForReports = null;
   let spyReportViewElement = null;
@@ -1959,7 +1960,14 @@ if (document.readyState === "loading") {
     console.error("Impossible de lire l'état du compteur Slots.", error);
     showNotification("Impossible de lire l'état du compteur Slots.", "error", "Slots");
   }
-  slotsLabel.append(slotsToggle, document.createTextNode("Slots"));
+  const slotsRefreshIndicator = document.createElement("span");
+  Object.assign(slotsRefreshIndicator.style, {
+    display: "inline-block",
+    width: "8px",
+    color: "#ff0",
+    fontWeight: "bold"
+  });
+  slotsLabel.append(slotsToggle, slotsRefreshIndicator, document.createTextNode("Slots"));
 
   const activityStatus = document.createElement("div");
   Object.assign(activityStatus.style, {
@@ -2015,7 +2023,7 @@ if (document.readyState === "loading") {
     width: "100%",
     marginBottom: "2px",
     borderCollapse: "collapse",
-    tableLayout: "fixed",
+    tableLayout: "auto",
     color: "#fff",
     font: "10px Arial, sans-serif"
   });
@@ -2025,10 +2033,12 @@ if (document.readyState === "loading") {
     const row = activityResourceSummaryElement.insertRow();
     const labelCell = row.insertCell();
     labelCell.textContent = `${label} :`;
+    labelCell.style.width = "25px";
     const valueCell = row.insertCell();
     Object.assign(valueCell.style, {
       textAlign: "right",
       whiteSpace: "nowrap",
+      font: "9px monospace",
       fontVariantNumeric: "tabular-nums"
     });
     activityResourceValues[resource] = valueCell;
@@ -2210,6 +2220,7 @@ if (document.readyState === "loading") {
     const stats = {
       active: 0,
       returning: 0,
+      total: 0,
       missions: {}
     };
 
@@ -2277,6 +2288,7 @@ if (document.readyState === "loading") {
       }
 
       countedFleetIds.add(id);
+      stats.total++;
 
       const missionName =
         missionTypes[missionId] || `Mission ${missionId}`;
@@ -2370,6 +2382,15 @@ if (document.readyState === "loading") {
   }
 
   function refreshSlotsDisplay() {
+    slotsRefreshIndicator.textContent = "*";
+    if (slotsRefreshIndicatorTimer !== null) {
+      clearTimeout(slotsRefreshIndicatorTimer);
+    }
+    slotsRefreshIndicatorTimer = setTimeout(() => {
+      slotsRefreshIndicator.textContent = "";
+      slotsRefreshIndicatorTimer = null;
+    }, 300);
+
     updateSlotCapacitiesFromPage();
 
     if (!document.querySelector("#eventContent")) {
@@ -2380,7 +2401,7 @@ if (document.readyState === "loading") {
 
     const stats = getFleetStats();
     const expeditionStats = stats.missions.Expedition || { active: 0, returning: 0 };
-    const fleetUsed = stats.active + stats.returning;
+    const fleetUsed = stats.total;
     const expeditionUsed = expeditionStats.active + expeditionStats.returning;
     slotsDisplayValues.fleet.textContent = `${fleetUsed} / ${slotCapacities.fleet ?? "--"}`;
     slotsDisplayValues.expedition.textContent = `${expeditionUsed} / ${slotCapacities.expedition ?? "--"}`;
@@ -2412,6 +2433,11 @@ if (document.readyState === "loading") {
       clearInterval(slotsRefreshInterval);
       slotsRefreshInterval = null;
     }
+    if (slotsRefreshIndicatorTimer !== null) {
+      clearTimeout(slotsRefreshIndicatorTimer);
+      slotsRefreshIndicatorTimer = null;
+    }
+    slotsRefreshIndicator.textContent = "";
     if (persist) {
       try {
         sessionStorage.setItem(SLOTS_MONITOR_STORAGE_KEY, "false");
