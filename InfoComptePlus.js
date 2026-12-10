@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.33";
-  const VERSION_DATE = "10/12/2026 16:46";
+  const VERSION = "1.0.34";
+  const VERSION_DATE = "10/12/2026 16:55";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -3018,11 +3018,13 @@ if (document.readyState === "loading") {
 
   function renderActivityResourceSummary(summary) {
     if (!summary) {
-      activityResourceSummaryElement.textContent = "M/C/D : données indisponibles\nActualisé : --/--/---- --:--:--";
+      activityResourceSummaryElement.textContent = "M : données indisponibles\nC : données indisponibles\nD : données indisponibles\nActualisé : --/--/---- --:--:--";
       return;
     }
     activityResourceSummaryElement.textContent =
-      `M/C/D : ${formatActivityResource(summary.totals.metal)} / ${formatActivityResource(summary.totals.crystal)} / ${formatActivityResource(summary.totals.deuterium)}\n`
+      `M : ${formatActivityResource(summary.totals.metal)}\n`
+      + `C : ${formatActivityResource(summary.totals.crystal)}\n`
+      + `D : ${formatActivityResource(summary.totals.deuterium)}\n`
       + `Actualisé : ${formatActivityResourceTimestamp(summary.updatedAt)}`;
   }
 
