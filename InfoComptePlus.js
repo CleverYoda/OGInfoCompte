@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.32";
-  const VERSION_DATE = "10/12/2026 16:39";
+  const VERSION = "1.0.33";
+  const VERSION_DATE = "10/12/2026 16:46";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -3068,7 +3068,7 @@ if (document.readyState === "loading") {
   }
 
   function getFleetShipmentTotals(row) {
-    const tooltipElement = row.querySelector("td.icon_movement_reserve [data-tooltip-title]");
+    const tooltipElement = row.querySelector("td.icon_movement_reserve [data-tooltip-title], td.icon_movement [data-tooltip-title]");
     const tooltipHtml = tooltipElement && tooltipElement.getAttribute("data-tooltip-title");
     if (!tooltipHtml) return null;
 
@@ -3145,9 +3145,9 @@ if (document.readyState === "loading") {
       countedIds.add(id);
       if (pairedReturn) countedIds.add(id + 1);
 
-      const rowWithShipment = row.querySelector("td.icon_movement_reserve")
+      const rowWithShipment = row.querySelector("td.icon_movement_reserve, td.icon_movement")
         ? row
-        : (pairedReturn && pairedReturn.querySelector("td.icon_movement_reserve"));
+        : (pairedReturn && pairedReturn.querySelector("td.icon_movement_reserve, td.icon_movement"));
       if (!rowWithShipment) continue;
 
       const shipment = getFleetShipmentTotals(rowWithShipment);
