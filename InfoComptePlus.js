@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.31";
-  const VERSION_DATE = "10/12/2026 16:24";
+  const VERSION = "1.0.32";
+  const VERSION_DATE = "10/12/2026 16:39";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -3073,22 +3073,31 @@ if (document.readyState === "loading") {
     if (!tooltipHtml) return null;
 
     const tooltipDocument = new DOMParser().parseFromString(tooltipHtml, "text/html");
-    const totals = { metal: null, crystal: null, deuterium: null };
+    if (!tooltipDocument.querySelector(".fleetinfo")) return null;
+    const totals = { metal: 0, crystal: 0, deuterium: 0 };
+    let invalidShipmentValue = false;
     tooltipDocument.querySelectorAll(".fleetinfo tr").forEach(shipmentRow => {
       const cells = shipmentRow.querySelectorAll("td");
       if (cells.length < 2) return;
       const label = cells[0].textContent.trim().replace(/:$/, "").toLowerCase();
+      const resource = /^(metal|m[eé]tal)$/.test(label)
+        ? "metal"
+        : (/^(crystal|cristal)$/.test(label)
+          ? "crystal"
+          : (/^(deuterium|deut[eé]rium)$/.test(label) ? "deuterium" : null));
+      if (!resource) return;
+
       const valueText = cells[cells.length - 1].textContent.trim();
       const digits = valueText.replace(/[^\d]/g, "");
       const value = digits ? Number(digits) : NaN;
-      if (!Number.isSafeInteger(value) || value < 0) return;
-
-      if (/^(metal|m[eé]tal)$/.test(label)) totals.metal = value;
-      else if (/^(crystal|cristal)$/.test(label)) totals.crystal = value;
-      else if (/^(deuterium|deut[eé]rium)$/.test(label)) totals.deuterium = value;
+      if (!Number.isSafeInteger(value) || value < 0) {
+        invalidShipmentValue = true;
+        return;
+      }
+      totals[resource] = value;
     });
 
-    return Object.values(totals).every(value => value !== null) ? totals : null;
+    return invalidShipmentValue ? null : totals;
   }
 
   function getInFlightResourceTotals() {
