@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.27";
-  const VERSION_DATE = "10/12/2026 01:29";
+  const VERSION = "1.0.28";
+  const VERSION_DATE = "10/12/2026 01:38";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -892,7 +892,9 @@ function initializeInfoComptePlus() {
           const buildings = rawBuildingsElement
               ? getSpyJsonValue(rawBuildingsElement.getAttribute("data-raw-buildings"))
               : null;
-          const levels = buildings && ["1", "2", "3"].map(id => Number(buildings[id]));
+          const levels = buildings && typeof buildings === "object" && !Array.isArray(buildings)
+              ? ["1", "2", "3"].map(id => buildings[id] === undefined ? 0 : Number(buildings[id]))
+              : null;
           const prefix = nameCell && nameCell.querySelector("span.ogi-mine-level-prefix");
 
           if (!nameCell) return;
