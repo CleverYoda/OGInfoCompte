@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.30";
-  const VERSION_DATE = "10/12/2026 02:44";
+  const VERSION = "1.0.31";
+  const VERSION_DATE = "10/12/2026 16:24";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -1776,6 +1776,7 @@ if (document.readyState === "loading") {
   const STORAGE_KEY = "OGInfoCompte.MonitorApi.Enabled";
   const PANEL_VISIBILITY_STORAGE_KEY = "OGInfoCompte.MonitorApi.PanelVisible";
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
+  const ACTIVITY_RESOURCE_SUMMARY_KEY = "apiMonitorActivityResourcesV1";
   const ACTIVITY_MIN_DELAY_STORAGE_KEY = "OGInfoCompte.MonitorApi.ActivityMinDelay";
   const DEFAULT_ACTIVITY_MIN_DELAY = 200;
   const MAX_ACTIVITY_MIN_DELAY = 2147483147;
@@ -1971,6 +1972,14 @@ if (document.readyState === "loading") {
     document.createTextNode(")")
   );
 
+  const activityResourceSummaryElement = document.createElement("div");
+  Object.assign(activityResourceSummaryElement.style, {
+    marginBottom: "6px",
+    color: "#fff",
+    font: "10px Arial, sans-serif",
+    whiteSpace: "pre-line"
+  });
+
   function createPanelSeparator() {
     const separator = document.createElement("div");
     Object.assign(separator.style, {
@@ -2075,6 +2084,7 @@ if (document.readyState === "loading") {
     versionLabel,
     activitySeparator,
     activityRow,
+    activityResourceSummaryElement,
     activityStatus,
     pageSourceLink,
     header,
@@ -2947,6 +2957,250 @@ if (document.readyState === "loading") {
   let activityTimerResolve = null;
   let activityRunner = false;
 
+  function createEmptyActivityResourceSummary(cycleId = null) {
+    return {
+      cycleId,
+      totals: { metal: 0, crystal: 0, deuterium: 0 },
+      countedTargets: [],
+      completedCycleId: null,
+      updatedAt: null
+    };
+  }
+
+  function isValidActivityResourceSummary(summary) {
+    return summary
+      && typeof summary === "object"
+      && summary.totals
+      && ["metal", "crystal", "deuterium"].every(resource =>
+        Number.isSafeInteger(summary.totals[resource]) && summary.totals[resource] >= 0
+      )
+      && Array.isArray(summary.countedTargets)
+      && summary.countedTargets.every(target => typeof target === "string")
+      && (summary.cycleId === null || typeof summary.cycleId === "string")
+      && (summary.completedCycleId === null || typeof summary.completedCycleId === "string")
+      && (summary.updatedAt === null || typeof summary.updatedAt === "string");
+  }
+
+  function loadActivityResourceSummary() {
+    let serializedSummary;
+    try {
+      serializedSummary = sessionStorage.getItem(ACTIVITY_RESOURCE_SUMMARY_KEY);
+    } catch (error) {
+      console.error("Impossible de lire le total des ressources Activity.", error);
+      showNotification("Impossible de lire le total des ressources Activity.", "error", "Activity");
+      return null;
+    }
+    if (!serializedSummary) return createEmptyActivityResourceSummary();
+
+    try {
+      const summary = JSON.parse(serializedSummary);
+      if (!isValidActivityResourceSummary(summary)) {
+        throw new Error("Format du total des ressources Activity invalide.");
+      }
+      return summary;
+    } catch (error) {
+      console.error("Impossible de lire le total des ressources Activity.", error);
+      showNotification("Le total des ressources Activity est invalide.", "error", "Activity");
+      return null;
+    }
+  }
+
+  function formatActivityResource(value) {
+    return value.toLocaleString("fr-FR");
+  }
+
+  function formatActivityResourceTimestamp(value) {
+    const date = value ? new Date(value) : null;
+    if (!date || isNaN(date.getTime())) return "--/--/---- --:--:--";
+    const pad = number => String(number).padStart(2, "0");
+    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+
+  function renderActivityResourceSummary(summary) {
+    if (!summary) {
+      activityResourceSummaryElement.textContent = "M/C/D : données indisponibles\nActualisé : --/--/---- --:--:--";
+      return;
+    }
+    activityResourceSummaryElement.textContent =
+      `M/C/D : ${formatActivityResource(summary.totals.metal)} / ${formatActivityResource(summary.totals.crystal)} / ${formatActivityResource(summary.totals.deuterium)}\n`
+      + `Actualisé : ${formatActivityResourceTimestamp(summary.updatedAt)}`;
+  }
+
+  function saveActivityResourceSummary(summary) {
+    try {
+      sessionStorage.setItem(ACTIVITY_RESOURCE_SUMMARY_KEY, JSON.stringify(summary));
+      renderActivityResourceSummary(summary);
+      return true;
+    } catch (error) {
+      console.error("Impossible d'enregistrer le total des ressources Activity.", error);
+      showNotification("Impossible d'enregistrer le total des ressources Activity.", "error", "Activity");
+      return false;
+    }
+  }
+
+  function readActivityResource(resourceId, boxId) {
+    const rawValue = document.querySelector(`#${resourceId}[data-raw]`);
+    const rawText = rawValue && rawValue.getAttribute("data-raw");
+    const value = rawText !== null && /^\d+$/.test(rawText)
+      ? Number(rawText)
+      : NaN;
+    if (Number.isSafeInteger(value) && value >= 0) return value;
+
+    const tooltip = document.getElementById(boxId);
+    const tooltipTitle = tooltip && tooltip.getAttribute("data-tooltip-title");
+    const tooltipDocument = tooltipTitle
+      ? new DOMParser().parseFromString(tooltipTitle, "text/html")
+      : null;
+    const availableValue = tooltipDocument
+      && tooltipDocument.querySelector(".resourceTooltip tr td span");
+    const fallbackDigits = availableValue && availableValue.textContent.replace(/[^\d]/g, "");
+    const fallbackValue = fallbackDigits ? Number(fallbackDigits) : NaN;
+    return Number.isSafeInteger(fallbackValue) && fallbackValue >= 0 ? fallbackValue : null;
+  }
+
+  function getCurrentPlanetResourceTotals() {
+    const totals = {
+      metal: readActivityResource("resources_metal", "metal_box"),
+      crystal: readActivityResource("resources_crystal", "crystal_box"),
+      deuterium: readActivityResource("resources_deuterium", "deuterium_box")
+    };
+    return Object.values(totals).every(value => value !== null) ? totals : null;
+  }
+
+  function getFleetShipmentTotals(row) {
+    const tooltipElement = row.querySelector("td.icon_movement_reserve [data-tooltip-title]");
+    const tooltipHtml = tooltipElement && tooltipElement.getAttribute("data-tooltip-title");
+    if (!tooltipHtml) return null;
+
+    const tooltipDocument = new DOMParser().parseFromString(tooltipHtml, "text/html");
+    const totals = { metal: null, crystal: null, deuterium: null };
+    tooltipDocument.querySelectorAll(".fleetinfo tr").forEach(shipmentRow => {
+      const cells = shipmentRow.querySelectorAll("td");
+      if (cells.length < 2) return;
+      const label = cells[0].textContent.trim().replace(/:$/, "").toLowerCase();
+      const valueText = cells[cells.length - 1].textContent.trim();
+      const digits = valueText.replace(/[^\d]/g, "");
+      const value = digits ? Number(digits) : NaN;
+      if (!Number.isSafeInteger(value) || value < 0) return;
+
+      if (/^(metal|m[eé]tal)$/.test(label)) totals.metal = value;
+      else if (/^(crystal|cristal)$/.test(label)) totals.crystal = value;
+      else if (/^(deuterium|deut[eé]rium)$/.test(label)) totals.deuterium = value;
+    });
+
+    return Object.values(totals).every(value => value !== null) ? totals : null;
+  }
+
+  function getInFlightResourceTotals() {
+    const eventbox = document.getElementById("eventboxContent");
+    if (!eventbox) {
+      console.error("Conteneur #eventboxContent introuvable pour compter les ressources des flottes.");
+      showNotification("Impossible de compter les ressources des flottes : eventboxContent introuvable.", "error", "Activity");
+      return null;
+    }
+
+    const rows = Array.from(eventbox.querySelectorAll("tr.eventFleet"))
+      .filter(row => !isFleetDone(row));
+    const rowsById = new Map();
+    rows.forEach(row => {
+      const match = row.id.match(/^eventRow-(\d+)$/);
+      if (!match || !["true", "false"].includes(row.getAttribute("data-return-flight"))) {
+        console.error("Identifiant ou sens de vol invalide dans eventboxContent.", row);
+        showNotification("Impossible d'identifier une flotte en vol pour le total Activity.", "error", "Activity");
+        return;
+      }
+      rowsById.set(Number(match[1]), row);
+    });
+    if (rowsById.size !== rows.length) return null;
+
+    const totals = { metal: 0, crystal: 0, deuterium: 0 };
+    const countedIds = new Set();
+    for (const row of rows) {
+      const match = row.id.match(/^eventRow-(\d+)$/);
+      const id = Number(match[1]);
+      if (countedIds.has(id)) continue;
+
+      const isReturning = row.getAttribute("data-return-flight") === "true";
+      if (isReturning) {
+        const sendingRow = rowsById.get(id - 1);
+        if (sendingRow && sendingRow.getAttribute("data-return-flight") === "false") {
+          countedIds.add(id);
+          continue;
+        }
+      }
+
+      const pairedReturn = !isReturning
+        && row.getAttribute("data-return-flight") === "false"
+        ? rowsById.get(id + 1)
+        : null;
+      countedIds.add(id);
+      if (pairedReturn) countedIds.add(id + 1);
+
+      const rowWithShipment = row.querySelector("td.icon_movement_reserve")
+        ? row
+        : (pairedReturn && pairedReturn.querySelector("td.icon_movement_reserve"));
+      if (!rowWithShipment) continue;
+
+      const shipment = getFleetShipmentTotals(rowWithShipment);
+      if (!shipment) {
+        console.error("Impossible de lire les ressources transportées d'une flotte.", rowWithShipment);
+        showNotification("Impossible de lire les ressources d'une flotte en vol ; Activity a été arrêtée.", "error", "Activity");
+        return null;
+      }
+      totals.metal += shipment.metal;
+      totals.crystal += shipment.crystal;
+      totals.deuterium += shipment.deuterium;
+    }
+    return totals;
+  }
+
+  renderActivityResourceSummary(loadActivityResourceSummary());
+
+  function collectActivityTargetResources(state, target) {
+    const summary = loadActivityResourceSummary();
+    if (!summary || summary.cycleId !== state.cycleId) {
+      console.error("Le total des ressources ne correspond pas au cycle Activity en cours.");
+      showNotification("Le total des ressources ne correspond pas au cycle Activity en cours.", "error", "Activity");
+      return false;
+    }
+
+    const targetKey = `${target.type}:${target.id}`;
+    if (summary.countedTargets.includes(targetKey)) return true;
+
+    const resources = getCurrentPlanetResourceTotals();
+    if (!resources) {
+      console.error("Compteurs Metal/Cristal/Deuterium introuvables ou invalides pour la cible Activity.", target);
+      showNotification("Impossible de lire les ressources de la planète ou lune ; Activity a été arrêtée.", "error", "Activity");
+      return false;
+    }
+
+    summary.totals.metal += resources.metal;
+    summary.totals.crystal += resources.crystal;
+    summary.totals.deuterium += resources.deuterium;
+    summary.countedTargets.push(targetKey);
+    summary.updatedAt = new Date().toISOString();
+    return saveActivityResourceSummary(summary);
+  }
+
+  function addInFlightResourcesToActivitySummary(cycleId) {
+    const summary = loadActivityResourceSummary();
+    if (!summary || summary.cycleId !== cycleId) {
+      console.error("Le total des ressources ne correspond pas au cycle Activity terminé.");
+      showNotification("Le total des ressources ne correspond pas au cycle Activity terminé.", "error", "Activity");
+      return false;
+    }
+    if (summary.completedCycleId === cycleId) return true;
+
+    const fleetResources = getInFlightResourceTotals();
+    if (!fleetResources) return false;
+    summary.totals.metal += fleetResources.metal;
+    summary.totals.crystal += fleetResources.crystal;
+    summary.totals.deuterium += fleetResources.deuterium;
+    summary.completedCycleId = cycleId;
+    summary.updatedAt = new Date().toISOString();
+    return saveActivityResourceSummary(summary);
+  }
+
   function getActivityState() {
     let serializedState;
     try {
@@ -2970,6 +3224,12 @@ if (document.readyState === "loading") {
           || state.nextIndex < 0
           || state.nextIndex > state.targets.length) {
         throw new Error("État Activity invalide.");
+      }
+      if (typeof state.cycleId !== "string" || !state.cycleId) {
+        state.cycleId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const summary = createEmptyActivityResourceSummary(state.cycleId);
+        if (!saveActivityResourceSummary(summary)) return null;
+        sessionStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(state));
       }
       return state;
     } catch (error) {
@@ -3028,8 +3288,14 @@ if (document.readyState === "loading") {
       return;
     }
 
+    const cycleId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    if (!saveActivityResourceSummary(createEmptyActivityResourceSummary(cycleId))) {
+      activityToggle.checked = false;
+      return;
+    }
+
     activityRunId++;
-    const state = { targets, nextIndex: 0 };
+    const state = { targets, nextIndex: 0, cycleId };
     try {
       sessionStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(state));
     } catch (error) {
@@ -3072,6 +3338,12 @@ if (document.readyState === "loading") {
       const displayedLastAction = Boolean(state.lastAction);
       if (state.lastAction) {
         const lastAction = state.lastAction;
+        const previousTarget = state.targets[state.nextIndex - 1];
+        if (previousTarget && !collectActivityTargetResources(state, previousTarget)) {
+          stopActivity();
+          return;
+        }
+
         state.lastAction = null;
         try {
           sessionStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(state));
@@ -3081,7 +3353,6 @@ if (document.readyState === "loading") {
           stopActivity();
           return;
         }
-        const previousTarget = state.targets[state.nextIndex - 1];
         setActivityStatus(
           lastAction.type || (previousTarget && previousTarget.type),
           lastAction.name,
@@ -3089,6 +3360,10 @@ if (document.readyState === "loading") {
         );
       }
       if (state.nextIndex >= state.targets.length) {
+        if (!addInFlightResourcesToActivitySummary(state.cycleId)) {
+          stopActivity();
+          return;
+        }
         const firstPlanet = state.targets.find(target => target.type === "planet");
         const firstPlanetLink = firstPlanet && findActivityTargetLink(firstPlanet);
         activityTimer = setTimeout(() => {
