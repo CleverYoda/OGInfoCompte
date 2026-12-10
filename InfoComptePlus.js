@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.29";
-  const VERSION_DATE = "10/12/2026 01:46";
+  const VERSION = "1.0.30";
+  const VERSION_DATE = "10/12/2026 02:44";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -1634,6 +1634,16 @@ function initializeInfoComptePlus() {
                                     status
                                 });
                         });
+                        if (PlanetData.Data.length === 0) {
+                            const nextGalaxyButton = document.querySelector(".galaxy_icons.next.ipiHintable");
+                            if (nextGalaxyButton) {
+                                nextGalaxyButton.click();
+                            } else {
+                                console.error("Bouton de passage à la galaxie suivante introuvable.");
+                                showNotification("Impossible de passer à la galaxie suivante : bouton introuvable.","error","Galaxy");
+                            }
+                            break;
+                        }
                         //console.log(PlanetData);
                         // HTML
                         let catchInaHTML = '<div class="CatchIna" style=\"display:flex;garp:5px;\"><div class="CatchNbSlots" style="width:34px;height:34px;margin:4px;display:flex;justify-content:center;align-items:flex-end;position:relative;color: yellow;font-size: xx-large;"><span>'+FleetSlots+'</span></div>';
