@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.39";
-  const VERSION_DATE = "11/12/2026 13:50";
+  const VERSION = "1.0.40";
+  const VERSION_DATE = "11/12/2026 13:56";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -1958,8 +1958,12 @@ if (document.readyState === "loading") {
       flex: "0 0 26px",
       borderRadius: "7px",
       background: "#596170",
-      boxShadow: "inset 0 0 0 1px rgba(255,255,255,.25)",
-      transition: "background .15s ease"
+      border: "1px solid #2b313b",
+      boxShadow:
+        "inset 1px 1px 2px rgba(255,255,255,.35),"
+        + "inset -2px -2px 3px rgba(0,0,0,.55),"
+        + "0 1px 1px rgba(255,255,255,.18)",
+      transition: "background .15s ease, box-shadow .15s ease"
     });
     Object.assign(thumb.style, {
       position: "absolute",
@@ -1969,7 +1973,11 @@ if (document.readyState === "loading") {
       height: "10px",
       borderRadius: "50%",
       background: "#fff",
-      transition: "transform .15s ease"
+      border: "1px solid rgba(0,0,0,.35)",
+      boxShadow:
+        "1px 1px 2px rgba(0,0,0,.65),"
+        + "-1px -1px 1px rgba(255,255,255,.8)",
+      transition: "transform .15s ease, box-shadow .15s ease"
     });
     track.appendChild(thumb);
     label.append(input, track);
@@ -1977,6 +1985,9 @@ if (document.readyState === "loading") {
     const sync = () => {
       track.style.background = input.checked ? "#32cd32" : "#596170";
       thumb.style.transform = input.checked ? "translateX(12px)" : "translateX(0)";
+      thumb.style.boxShadow = input.checked
+        ? "1px 1px 2px rgba(0,0,0,.65), -1px -1px 1px rgba(255,255,255,.9)"
+        : "1px 1px 2px rgba(0,0,0,.65), -1px -1px 1px rgba(255,255,255,.65)";
     };
     input.addEventListener("change", sync);
     sync();
