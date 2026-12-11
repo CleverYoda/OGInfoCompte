@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.41";
-  const VERSION_DATE = "11/12/2026 14:34";
+  const VERSION = "1.0.42";
+  const VERSION_DATE = "11/12/2026 15:09";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -3789,11 +3789,8 @@ if (document.readyState === "loading") {
   // Activation / désactivation
   toggle.addEventListener("change", () => {
     enabled = toggle.checked;
-    panelVisible = enabled;
-    panel.style.display = panelVisible ? "block" : "none";
 
     window.OGInfoCompteStorage.set(STORAGE_KEY, enabled);
-    window.OGInfoCompteStorage.set(PANEL_VISIBILITY_STORAGE_KEY, panelVisible);
 
     clearTimeout(idleTimer);
 
