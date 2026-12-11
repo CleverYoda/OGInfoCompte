@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.42";
-  const VERSION_DATE = "11/12/2026 15:09";
+  const VERSION = "1.0.43";
+  const VERSION_DATE = "11/12/2026 17:05";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -3602,7 +3602,7 @@ if (document.readyState === "loading") {
       '#menuTable a.menubutton[href*="component=fleetdispatch"]'
     )).find(link => {
       const label = link.querySelector(".textlabel");
-      return label && label.textContent.trim().toLowerCase() === "fleet";
+      return label && /^(fleet|flotte)$/i.test(label.textContent.trim());
     });
     const planetContainers = Array.from(
       document.querySelectorAll("#planetList .smallplanet:not(.ogl-summary)")
