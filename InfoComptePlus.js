@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
-  const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.40";
-  const VERSION_DATE = "11/12/2026 13:56";
+  const ROOT_KEY = "OGInfoCompteStorageData"; 
+  const VERSION = "1.0.41";
+  const VERSION_DATE = "11/12/2026 14:34";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -1967,7 +1967,7 @@ if (document.readyState === "loading") {
     });
     Object.assign(thumb.style, {
       position: "absolute",
-      top: "2px",
+      top: "50%",
       left: "2px",
       width: "10px",
       height: "10px",
@@ -1977,6 +1977,7 @@ if (document.readyState === "loading") {
       boxShadow:
         "1px 1px 2px rgba(0,0,0,.65),"
         + "-1px -1px 1px rgba(255,255,255,.8)",
+      transform: "translateY(-50%)",
       transition: "transform .15s ease, box-shadow .15s ease"
     });
     track.appendChild(thumb);
@@ -1984,7 +1985,9 @@ if (document.readyState === "loading") {
 
     const sync = () => {
       track.style.background = input.checked ? "#32cd32" : "#596170";
-      thumb.style.transform = input.checked ? "translateX(12px)" : "translateX(0)";
+      thumb.style.transform = input.checked
+        ? "translate(12px, -50%)"
+        : "translateY(-50%)";
       thumb.style.boxShadow = input.checked
         ? "1px 1px 2px rgba(0,0,0,.65), -1px -1px 1px rgba(255,255,255,.9)"
         : "1px 1px 2px rgba(0,0,0,.65), -1px -1px 1px rgba(255,255,255,.65)";
