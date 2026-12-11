@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.37";
-  const VERSION_DATE = "10/12/2026 19:18";
+  const VERSION = "1.0.38";
+  const VERSION_DATE = "11/12/2026 13:32";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -1853,17 +1853,18 @@ if (document.readyState === "loading") {
     left: "10px",
     display: panelVisible ? "block" : "none",
     zIndex: "999999",
-    background: "#222",
+    background: "linear-gradient(180deg, rgb(67, 95, 146), #1d2430)",
     color: "#fff",
     padding: "10px",
     boxSizing: "border-box",
     borderRadius: "6px",
+    border: "1px solid rgba(154, 180, 225, .55)",
     font: "12px Arial, sans-serif",
     width: "150px",
     maxWidth: "95vw",
     maxHeight: "85vh",
     overflowY: "auto",
-    boxShadow: "0 2px 8px rgba(0,0,0,.4)"
+    boxShadow: "0 2px 12px rgba(67,95,146,.65)"
   });
   panel.style.setProperty("width", "150px", "important");
   panel.style.setProperty("min-width", "150px", "important");
@@ -1881,7 +1882,7 @@ if (document.readyState === "loading") {
   versionLabel.textContent = `Version ${SCRIPT_VERSION}\nDate : ${SCRIPT_VERSION_DATE}`;
   Object.assign(versionLabel.style, {
     marginBottom: "4px",
-    color: "#aaa",
+    color: "#d9e4f7",
     font: "9px Arial, sans-serif",
     whiteSpace: "pre-line"
   });
@@ -1929,12 +1930,66 @@ if (document.readyState === "loading") {
     activityMinDelay = value;
   });
 
-  const activityLabel = document.createElement("label");
+  function createOnOffSwitch(ariaLabel) {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    const track = document.createElement("span");
+    const thumb = document.createElement("span");
+
+    Object.assign(label.style, {
+      display: "inline-flex",
+      alignItems: "center",
+      gap: "4px",
+      cursor: "pointer"
+    });
+    input.type = "checkbox";
+    input.setAttribute("aria-label", ariaLabel);
+    Object.assign(input.style, {
+      position: "absolute",
+      opacity: "0",
+      width: "0",
+      height: "0"
+    });
+    Object.assign(track.style, {
+      display: "inline-block",
+      position: "relative",
+      width: "26px",
+      height: "14px",
+      flex: "0 0 26px",
+      borderRadius: "7px",
+      background: "#596170",
+      boxShadow: "inset 0 0 0 1px rgba(255,255,255,.25)",
+      transition: "background .15s ease"
+    });
+    Object.assign(thumb.style, {
+      position: "absolute",
+      top: "2px",
+      left: "2px",
+      width: "10px",
+      height: "10px",
+      borderRadius: "50%",
+      background: "#fff",
+      transition: "transform .15s ease"
+    });
+    track.appendChild(thumb);
+    label.append(input, track);
+
+    const sync = () => {
+      track.style.background = input.checked ? "rgb(67, 95, 146)" : "#596170";
+      thumb.style.transform = input.checked ? "translateX(12px)" : "translateX(0)";
+    };
+    input.addEventListener("change", sync);
+    sync();
+
+    return { label, input, sync };
+  }
+
+  const activitySwitch = createOnOffSwitch("Activer Activity");
+  const activityToggle = activitySwitch.input;
+  const activityLabel = activitySwitch.label;
   Object.assign(activityLabel.style, {
     cursor: "pointer"
   });
-  const activityToggle = document.createElement("input");
-  activityToggle.type = "checkbox";
   activityToggle.addEventListener("change", () => {
     if (activityToggle.checked) {
       startActivity();
@@ -1942,18 +1997,17 @@ if (document.readyState === "loading") {
       stopActivity();
     }
   });
-  activityLabel.append(activityToggle, document.createTextNode("Activity"));
+  activityLabel.append(document.createTextNode("Activity"));
 
-  const slotsLabel = document.createElement("label");
+  const slotsSwitch = createOnOffSwitch("Activer le comptage des slots");
+  const slotsToggle = slotsSwitch.input;
+  const slotsLabel = slotsSwitch.label;
   Object.assign(slotsLabel.style, {
     display: "flex",
     alignItems: "center",
     gap: "4px",
     cursor: "pointer"
   });
-  const slotsToggle = document.createElement("input");
-  slotsToggle.type = "checkbox";
-  slotsToggle.setAttribute("aria-label", "Activer le comptage des slots");
   try {
     slotsToggle.checked = sessionStorage.getItem(SLOTS_MONITOR_STORAGE_KEY) === "true";
   } catch (error) {
@@ -1967,7 +2021,7 @@ if (document.readyState === "loading") {
     color: "#ff0",
     fontWeight: "bold"
   });
-  slotsLabel.append(slotsToggle, slotsRefreshIndicator, document.createTextNode("Slots"));
+  slotsLabel.append(document.createTextNode("Slots"), slotsRefreshIndicator);
 
   const activityStatus = document.createElement("div");
   Object.assign(activityStatus.style, {
@@ -2074,16 +2128,32 @@ if (document.readyState === "loading") {
     slotsDisplayValues[key] = valueCell;
   });
 
+  const dataRow = document.createElement("div");
+  Object.assign(dataRow.style, {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+    marginBottom: "2px",
+    color: "#fff"
+  });
+  const dataSwitch = createOnOffSwitch("Activer DATA");
+  dataSwitch.label.append(document.createTextNode("DATA"));
+  dataRow.appendChild(dataSwitch.label);
+
   function createPanelSeparator() {
     const separator = document.createElement("div");
     Object.assign(separator.style, {
-      borderTop: "1px solid rgba(255,255,255,.2)",
+      borderTop: "1px solid rgba(154,180,225,.55)",
       margin: "4px 0"
     });
     return separator;
   }
 
   const activitySeparator = createPanelSeparator();
+  const slotsSeparator = createPanelSeparator();
+  const dataSeparator = createPanelSeparator();
+  const htmlSeparator = createPanelSeparator();
+  const fleetSeparator = createPanelSeparator();
   const pageSourceLink = document.createElement("a");
   pageSourceLink.href = "#";
   pageSourceLink.textContent = "HTML";
@@ -2138,10 +2208,10 @@ if (document.readyState === "loading") {
     }
   });
 
-  const toggle = document.createElement("input");
-  toggle.type = "checkbox";
+  const mainSwitch = createOnOffSwitch("Activer InfoComptePlus");
+  const toggle = mainSwitch.input;
   toggle.checked = enabled;
-  toggle.style.cursor = "pointer";
+  mainSwitch.sync();
 
   const status = document.createElement("span");
 
@@ -2149,7 +2219,7 @@ if (document.readyState === "loading") {
     fontWeight: "bold"
   });
 
-  header.append(toggle, status);
+  header.append(mainSwitch.label, status);
 
   // Ligne des flottes
   const fleetButton = document.createElement("div");
@@ -2180,10 +2250,15 @@ if (document.readyState === "loading") {
     activityRow,
     activityResourceSummaryElement,
     activityResourceTimestampElement,
+    activityStatus,
+    slotsSeparator,
     slotsRow,
     slotsSummaryElement,
-    activityStatus,
+    dataSeparator,
+    dataRow,
+    htmlSeparator,
     pageSourceLink,
+    fleetSeparator,
     header,
     fleetButton,
     fleetDetails
@@ -3684,9 +3759,11 @@ if (document.readyState === "loading") {
   const savedActivityState = getActivityState();
   if (savedActivityState) {
     activityToggle.checked = true;
+    activitySwitch.sync();
     runActivityStep();
   }
   if (slotsToggle.checked) {
+    slotsSwitch.sync();
     startSlotsMonitor(false);
   }
   // Déplier / replier les détails
