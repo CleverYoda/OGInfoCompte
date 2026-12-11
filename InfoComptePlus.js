@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.43";
-  const VERSION_DATE = "11/12/2026 17:05";
+  const VERSION = "1.0.44";
+  const VERSION_DATE = "11/12/2026 23:37";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -1887,6 +1887,64 @@ if (document.readyState === "loading") {
     whiteSpace: "pre-line"
   });
 
+  const pageLoadIndicator = document.createElement("span");
+  pageLoadIndicator.setAttribute("aria-label", "État du chargement de la page");
+  pageLoadIndicator.title = "Chargement terminé";
+  Object.assign(pageLoadIndicator.style, {
+    position: "absolute",
+    top: "7px",
+    right: "7px",
+    display: "block",
+    width: "12px",
+    height: "12px",
+    borderRadius: "50%",
+    border: "1px solid #2b313b",
+    background: "#596170",
+    boxShadow:
+      "inset 1px 1px 2px rgba(255,255,255,.35),"
+      + "inset -2px -2px 3px rgba(0,0,0,.55),"
+      + "0 1px 2px rgba(0,0,0,.55)",
+    transition: "background 200ms ease, box-shadow 200ms ease"
+  });
+  let pageLoadIndicatorTimer = null;
+
+  function setPageLoadIndicator(state) {
+    if (pageLoadIndicatorTimer !== null) {
+      clearTimeout(pageLoadIndicatorTimer);
+      pageLoadIndicatorTimer = null;
+    }
+
+    if (state === "loading") {
+      pageLoadIndicator.style.background = "#ff9800";
+      pageLoadIndicator.title = "Chargement en cours";
+      return;
+    }
+
+    if (state === "loaded") {
+      pageLoadIndicator.style.background = "#32cd32";
+      pageLoadIndicator.title = "Chargement terminé";
+      pageLoadIndicatorTimer = setTimeout(() => {
+        pageLoadIndicator.style.background = "#596170";
+        pageLoadIndicator.title = "Chargement terminé";
+        pageLoadIndicatorTimer = null;
+      }, 200);
+      return;
+    }
+
+    pageLoadIndicator.style.background = "#596170";
+    pageLoadIndicator.title = "Chargement terminé";
+  }
+
+  panel.appendChild(pageLoadIndicator);
+  if (document.readyState === "complete") {
+    setPageLoadIndicator("loaded");
+  } else {
+    setPageLoadIndicator("loading");
+    window.addEventListener("load", () => {
+      if (pageRequestsPending === 0) setPageLoadIndicator("loaded");
+    }, { once: true });
+  }
+
   const activityRow = document.createElement("div");
   Object.assign(activityRow.style, {
     display: "flex",
@@ -3170,6 +3228,7 @@ if (document.readyState === "loading") {
   // Début d'une requête
   function startRequest() {
     pageRequestsPending++;
+    setPageLoadIndicator("loading");
     if (!enabled) return null;
 
     clearTimeout(idleTimer);
@@ -3189,6 +3248,9 @@ if (document.readyState === "loading") {
   // Fin d'une requête
   function finishRequest(success, trackedGeneration) {
     pageRequestsPending = Math.max(0, pageRequestsPending - 1);
+    if (pageRequestsPending === 0) {
+      setPageLoadIndicator("loaded");
+    }
     if (trackedGeneration === null) return;
     if (trackedGeneration !== generation) return;
     if (!enabled) return;
