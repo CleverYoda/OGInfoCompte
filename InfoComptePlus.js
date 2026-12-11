@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData";
-  const VERSION = "1.0.38";
-  const VERSION_DATE = "11/12/2026 13:32";
+  const VERSION = "1.0.39";
+  const VERSION_DATE = "11/12/2026 13:50";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -1975,7 +1975,7 @@ if (document.readyState === "loading") {
     label.append(input, track);
 
     const sync = () => {
-      track.style.background = input.checked ? "rgb(67, 95, 146)" : "#596170";
+      track.style.background = input.checked ? "#32cd32" : "#596170";
       thumb.style.transform = input.checked ? "translateX(12px)" : "translateX(0)";
     };
     input.addEventListener("change", sync);
