@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.53";
-  const VERSION_DATE = "12/12/2026 23:48";
+  const VERSION = "1.0.54";
+  const VERSION_DATE = "13/12/2026 00:23";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -1460,19 +1460,7 @@ function initializeInfoComptePlus() {
                 }
                 else
                     if (currentPage=="fleetdispatch"){
-                        if (document.querySelectorAll("div#slots span.tooltip.advice")!=null) {
-                              let MxFleetSlot={ MxFleetSlot : 0, MxExpeditions : 0, KeyTime : GetTimeObject()};
-                              const spansFleetExpe =  document.querySelectorAll("div#slots span.tooltip.advice");
-                              //console.log(spansFleetExpe);
-                              const stFleet=spansFleetExpe[0].textContent.trim();
-                              const stExpe=spansFleetExpe[1].textContent.trim();
-                              const stNbFleet = stFleet.match(/\/(\d+)/)[1];
-                              const stNbExpe = stExpe.match(/\/(\d+)/)[1];
-                              MxFleetSlot.MxFleetSlot = toIntOrZero(stNbFleet);
-                              MxFleetSlot.MxExpeditions = toIntOrZero(stNbExpe);
-                              window.OGInfoCompteStorage.set("OGInfoCompte.DataComplement.DataF", MxFleetSlot);
-                              showNotification("FleetSlots set to : <br>Fleet: "+MxFleetSlot.MxFleetSlot +"<br>Expeditions: "+MxFleetSlot.MxExpeditions+"<br>"+MxFleetSlot.KeyTime ,"info","MaxSlot");
-                        }
+                        captureFleetSlotCapacities();
 
                     }
                     else
@@ -2316,6 +2304,15 @@ if (document.readyState === "loading") {
     font: "9px Arial, sans-serif"
   });
 
+  const activityCompletionSummaryElement = document.createElement("div");
+  Object.assign(activityCompletionSummaryElement.style, {
+    display: "none",
+    marginBottom: "6px",
+    color: "#d9e4f7",
+    font: "9px Arial, sans-serif",
+    lineHeight: "1.4"
+  });
+
   const slotsSummaryElement = document.createElement("table");
   Object.assign(slotsSummaryElement.style, {
     width: "100%",
@@ -2461,6 +2458,7 @@ if (document.readyState === "loading") {
     activityRow,
     activityResourceSummaryElement,
     activityResourceTimestampElement,
+    activityCompletionSummaryElement,
     activityStatus,
     slotsSeparator,
     slotsRow,
@@ -2651,9 +2649,11 @@ if (document.readyState === "loading") {
         MxExpeditions: capacities.expedition,
         KeyTime: GetTimeObject()
       });
+      return true;
     } catch (error) {
       console.error("Impossible de mémoriser les capacités de slots.", error);
       showNotification("Impossible de mémoriser les capacités de slots.", "error", "Slots");
+      return false;
     }
   }
 
@@ -3491,7 +3491,8 @@ if (document.readyState === "loading") {
       totals: { metal: 0, crystal: 0, deuterium: 0 },
       countedTargets: [],
       completedCycleId: null,
-      updatedAt: null
+      updatedAt: null,
+      completion: null
     };
   }
 
@@ -3506,7 +3507,15 @@ if (document.readyState === "loading") {
       && summary.countedTargets.every(target => typeof target === "string")
       && (summary.cycleId === null || typeof summary.cycleId === "string")
       && (summary.completedCycleId === null || typeof summary.completedCycleId === "string")
-      && (summary.updatedAt === null || typeof summary.updatedAt === "string");
+      && (summary.updatedAt === null || typeof summary.updatedAt === "string")
+      && (summary.completion == null || (
+        Number.isSafeInteger(summary.completion.durationMs)
+          && summary.completion.durationMs >= 0
+          && Number.isSafeInteger(summary.completion.planetsScanned)
+          && summary.completion.planetsScanned >= 0
+          && Number.isSafeInteger(summary.completion.moonsScanned)
+          && summary.completion.moonsScanned >= 0
+      ));
   }
 
   function loadActivityResourceSummary() {
@@ -3544,6 +3553,32 @@ if (document.readyState === "loading") {
     return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
   }
 
+  function formatActivityDuration(durationMs) {
+    const totalSeconds = Math.floor(durationMs / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    return [hours, minutes, seconds]
+      .map(value => String(value).padStart(2, "0"))
+      .join(":");
+  }
+
+  function renderActivityCompletionSummary(summary) {
+    const completion = summary && summary.completion;
+    if (!completion) {
+      activityCompletionSummaryElement.textContent = "";
+      activityCompletionSummaryElement.style.display = "none";
+      return;
+    }
+
+    activityCompletionSummaryElement.textContent =
+      `Durée totale : ${formatActivityDuration(completion.durationMs)}`
+      + `\nPlanètes scannées : ${completion.planetsScanned}`
+      + ` / Lunes scannées : ${completion.moonsScanned}`;
+    activityCompletionSummaryElement.style.whiteSpace = "pre-line";
+    activityCompletionSummaryElement.style.display = "block";
+  }
+
   function renderActivityResourceSummary(summary) {
     if (!summary) {
       Object.values(activityResourceValues).forEach(cell => {
@@ -3563,6 +3598,7 @@ if (document.readyState === "loading") {
     try {
       sessionStorage.setItem(ACTIVITY_RESOURCE_SUMMARY_KEY, JSON.stringify(summary));
       renderActivityResourceSummary(summary);
+      renderActivityCompletionSummary(summary);
       return true;
     } catch (error) {
       console.error("Impossible d'enregistrer le total des ressources Activity.", error);
@@ -3696,7 +3732,9 @@ if (document.readyState === "loading") {
     return totals;
   }
 
-  renderActivityResourceSummary(loadActivityResourceSummary());
+  const savedActivityResourceSummary = loadActivityResourceSummary();
+  renderActivityResourceSummary(savedActivityResourceSummary);
+  renderActivityCompletionSummary(savedActivityResourceSummary);
 
   function collectActivityTargetResources(state, target) {
     const summary = loadActivityResourceSummary();
@@ -3743,6 +3781,24 @@ if (document.readyState === "loading") {
     return saveActivityResourceSummary(summary);
   }
 
+  function captureFleetSlotCapacities() {
+    const capacities = getLiveSlotCapacities();
+    if (!capacities) {
+      console.error("Compteurs des slots Flottes/Expéditions introuvables dans le menu Fleet.");
+      showNotification("Impossible de lire les capacités des slots dans Fleet.", "error", "MaxSlot");
+      return false;
+    }
+
+    slotCapacities = capacities;
+    if (!persistSlotCapacities(capacities)) return false;
+    showNotification(
+      `FleetSlots set to : <br>Fleet: ${capacities.fleet}<br>Expeditions: ${capacities.expedition}<br>${GetTimeObject()}`,
+      "info",
+      "MaxSlot"
+    );
+    return true;
+  }
+
   function getActivityState() {
     let serializedState;
     try {
@@ -3767,10 +3823,22 @@ if (document.readyState === "loading") {
           || state.nextIndex > state.targets.length) {
         throw new Error("État Activity invalide.");
       }
+      let stateNeedsSave = false;
       if (typeof state.cycleId !== "string" || !state.cycleId) {
         state.cycleId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const summary = createEmptyActivityResourceSummary(state.cycleId);
         if (!saveActivityResourceSummary(summary)) return null;
+        stateNeedsSave = true;
+      }
+      if (!Number.isSafeInteger(state.startedAt) || state.startedAt < 0) {
+        state.startedAt = Date.now();
+        stateNeedsSave = true;
+      }
+      if (typeof state.fleetPreparationPending !== "boolean") {
+        state.fleetPreparationPending = false;
+        stateNeedsSave = true;
+      }
+      if (stateNeedsSave) {
         sessionStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(state));
       }
       return state;
@@ -3783,6 +3851,21 @@ if (document.readyState === "loading") {
   }
 
   function stopActivity() {
+    const state = getActivityState();
+    if (state) {
+      const summary = loadActivityResourceSummary();
+      if (summary && summary.cycleId === state.cycleId) {
+        const countedTargets = summary.countedTargets;
+        summary.completion = {
+          durationMs: Math.max(0, Date.now() - state.startedAt),
+          planetsScanned: countedTargets.filter(target => target.startsWith("planet:")).length,
+          moonsScanned: countedTargets.filter(target => target.startsWith("moon:")).length
+        };
+        summary.updatedAt = new Date().toISOString();
+        saveActivityResourceSummary(summary);
+      }
+    }
+
     activityRunId++;
     if (activityTimer !== null) {
       clearTimeout(activityTimer);
@@ -3794,6 +3877,7 @@ if (document.readyState === "loading") {
     }
     sessionStorage.removeItem(ACTIVITY_STORAGE_KEY);
     activityToggle.checked = false;
+    activitySwitch.sync();
     clearActivityStatus();
   }
 
@@ -3825,6 +3909,7 @@ if (document.readyState === "loading") {
 
     if (!fleetLink || targets.length === 0 || targets.some(target => !target.id)) {
       activityToggle.checked = false;
+      activitySwitch.sync();
       console.error("Lien Fleet ou identifiants des planètes/lunes introuvables ; Activity n'a pas démarré.");
       showNotification("Impossible de démarrer Activity : menu Fleet ou identifiants des planètes/lunes introuvables.", "error", "Activity");
       return;
@@ -3833,15 +3918,23 @@ if (document.readyState === "loading") {
     const cycleId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     if (!saveActivityResourceSummary(createEmptyActivityResourceSummary(cycleId))) {
       activityToggle.checked = false;
+      activitySwitch.sync();
       return;
     }
 
     activityRunId++;
-    const state = { targets, nextIndex: 0, cycleId };
+    const state = {
+      targets,
+      nextIndex: 0,
+      cycleId,
+      startedAt: Date.now(),
+      fleetPreparationPending: true
+    };
     try {
       sessionStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(state));
     } catch (error) {
       activityToggle.checked = false;
+      activitySwitch.sync();
       console.error("Impossible d'enregistrer la progression Activity.", error);
       showNotification("Impossible d'enregistrer la progression Activity.", "error", "Activity");
       return;
@@ -3878,6 +3971,26 @@ if (document.readyState === "loading") {
       const state = getActivityState();
       if (!state) return;
       const displayedLastAction = Boolean(state.lastAction);
+      if (state.fleetPreparationPending) {
+        if (currentPage !== "fleetdispatch") {
+          console.error("La préparation initiale Activity n'a pas atteint la page Fleet.");
+          showNotification("Activity n'a pas pu exécuter la préparation sur Fleet.", "error", "Activity");
+          stopActivity();
+          return;
+        }
+
+        captureFleetSlotCapacities();
+        state.fleetPreparationPending = false;
+        try {
+          sessionStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(state));
+        } catch (error) {
+          console.error("Impossible d'enregistrer la préparation initiale Activity.", error);
+          showNotification("Impossible d'enregistrer l'état Activity après la préparation Fleet.", "error", "Activity");
+          stopActivity();
+          return;
+        }
+      }
+
       if (state.lastAction) {
         const lastAction = state.lastAction;
         const previousTarget = state.targets[state.nextIndex - 1];
