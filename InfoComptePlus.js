@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.50";
-  const VERSION_DATE = "12/12/2026 22:56";
+  const VERSION = "1.0.51";
+  const VERSION_DATE = "12/12/2026 23:05";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -854,38 +854,32 @@ function initializeInfoComptePlus() {
   }
 
   const spyButtonOriginalStyles = new WeakMap();
-  const spyButtonHighlightTimers = new WeakMap();
 
   function restoreSpyButtonHighlight(button) {
-      const timer = spyButtonHighlightTimers.get(button);
-      if (timer !== undefined) {
-          clearTimeout(timer);
-          spyButtonHighlightTimers.delete(button);
-      }
-
       const originalStyles = spyButtonOriginalStyles.get(button);
       if (!originalStyles) return;
       button.style.backgroundColor = originalStyles.backgroundColor;
       button.style.boxShadow = originalStyles.boxShadow;
       button.style.transition = originalStyles.transition;
+      button.style.color = originalStyles.color;
+      button.style.webkitTextFillColor = originalStyles.webkitTextFillColor;
       spyButtonOriginalStyles.delete(button);
   }
 
-  function highlightSpyButton(button, color, fadeOut) {
+  function highlightSpyButton(button, color, hideIcon) {
       restoreSpyButtonHighlight(button);
       spyButtonOriginalStyles.set(button, {
           backgroundColor: button.style.backgroundColor,
           boxShadow: button.style.boxShadow,
-          transition: button.style.transition
+          transition: button.style.transition,
+          color: button.style.color,
+          webkitTextFillColor: button.style.webkitTextFillColor
       });
       button.style.setProperty("background-color", color, "important");
       button.style.boxShadow = `0 0 8px ${color}`;
-      if (fadeOut) {
-          button.style.transition = "background-color 2000ms ease, box-shadow 2000ms ease";
-          button.offsetWidth;
-          button.style.setProperty("background-color", "transparent", "important");
-          button.style.boxShadow = "0 0 0 transparent";
-          spyButtonHighlightTimers.set(button, setTimeout(() => restoreSpyButtonHighlight(button), 2000));
+      if (hideIcon) {
+          button.style.setProperty("color", "transparent", "important");
+          button.style.setProperty("-webkit-text-fill-color", "transparent", "important");
       }
   }
 
