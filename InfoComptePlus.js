@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.54";
-  const VERSION_DATE = "13/12/2026 00:23";
+  const VERSION = "1.0.56";
+  const VERSION_DATE = "13/12/2026 00:32";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -2641,10 +2641,7 @@ if (document.readyState === "loading") {
 
   function persistSlotCapacities(capacities) {
     try {
-      const saved = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.DataF");
-      const previous = saved && typeof saved === "object" ? saved : {};
       window.OGInfoCompteStorage.set("OGInfoCompte.DataComplement.DataF", {
-        ...previous,
         MxFleetSlot: capacities.fleet,
         MxExpeditions: capacities.expedition,
         KeyTime: GetTimeObject()
@@ -2662,8 +2659,9 @@ if (document.readyState === "loading") {
     if (liveCapacities
         && (liveCapacities.fleet !== slotCapacities.fleet
           || liveCapacities.expedition !== slotCapacities.expedition)) {
-      slotCapacities = liveCapacities;
-      persistSlotCapacities(liveCapacities);
+      if (persistSlotCapacities(liveCapacities)) {
+        slotCapacities = liveCapacities;
+      }
     }
   }
 
@@ -3782,15 +3780,30 @@ if (document.readyState === "loading") {
   }
 
   function captureFleetSlotCapacities() {
-    const capacities = getLiveSlotCapacities();
-    if (!capacities) {
+    const counters = Array.from(document.querySelectorAll("div#slots span.tooltip.advice"));
+    if (counters.length < 2) {
       console.error("Compteurs des slots Flottes/Expéditions introuvables dans le menu Fleet.");
       showNotification("Impossible de lire les capacités des slots dans Fleet.", "error", "MaxSlot");
       return false;
     }
 
-    slotCapacities = capacities;
+    const parseCapacity = counter => {
+      const match = counter.textContent.trim().match(/\/\s*(\d+)/);
+      const value = match ? Number(match[1]) : NaN;
+      return Number.isSafeInteger(value) && value > 0 ? value : null;
+    };
+    const capacities = {
+      fleet: parseCapacity(counters[0]),
+      expedition: parseCapacity(counters[1])
+    };
+    if (capacities.fleet === null || capacities.expedition === null) {
+      console.error("Format des compteurs de slots invalide.", counters);
+      showNotification("Impossible de lire le nombre maximal de flottes et d'expéditions.", "error", "MaxSlot");
+      return false;
+    }
+
     if (!persistSlotCapacities(capacities)) return false;
+    slotCapacities = capacities;
     showNotification(
       `FleetSlots set to : <br>Fleet: ${capacities.fleet}<br>Expeditions: ${capacities.expedition}<br>${GetTimeObject()}`,
       "info",
