@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.44";
-  const VERSION_DATE = "11/12/2026 23:37";
+  const VERSION = "1.0.45";
+  const VERSION_DATE = "12/12/2026 21:55";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -853,6 +853,104 @@ function initializeInfoComptePlus() {
       return message.querySelector("button.msgDeleteBtn[data-message-id], button.msgDeleteBtn");
   }
 
+  const spyRowOriginalStyles = new WeakMap();
+  const spyRowHighlightTimers = new WeakMap();
+
+  function restoreSpyRowHighlight(row) {
+      const timer = spyRowHighlightTimers.get(row);
+      if (timer !== undefined) {
+          clearTimeout(timer);
+          spyRowHighlightTimers.delete(row);
+      }
+
+      const originalStyles = spyRowOriginalStyles.get(row);
+      if (!originalStyles) return;
+      originalStyles.forEach(({ cell, borderTop, borderRight, borderBottom, borderLeft, transition }) => {
+          cell.style.borderTop = borderTop;
+          cell.style.borderRight = borderRight;
+          cell.style.borderBottom = borderBottom;
+          cell.style.borderLeft = borderLeft;
+          cell.style.transition = transition;
+      });
+      spyRowOriginalStyles.delete(row);
+  }
+
+  function highlightSpyRow(row, color, fadeOut) {
+      restoreSpyRowHighlight(row);
+      const cells = Array.from(row.cells);
+      spyRowOriginalStyles.set(row, cells.map(cell => ({
+          cell,
+          borderTop: cell.style.borderTop,
+          borderRight: cell.style.borderRight,
+          borderBottom: cell.style.borderBottom,
+          borderLeft: cell.style.borderLeft,
+          transition: cell.style.transition
+      })));
+
+      cells.forEach((cell, index) => {
+          cell.style.borderTop = `2px solid ${color}`;
+          cell.style.borderBottom = `2px solid ${color}`;
+          if (index === 0) cell.style.borderLeft = `2px solid ${color}`;
+          if (index === cells.length - 1) cell.style.borderRight = `2px solid ${color}`;
+          cell.style.transition = fadeOut ? "border-color 400ms ease" : "";
+      });
+
+      if (fadeOut) {
+          row.offsetWidth;
+          cells.forEach(cell => {
+              cell.style.borderTopColor = "transparent";
+              cell.style.borderBottomColor = "transparent";
+              if (cell === cells[0]) cell.style.borderLeftColor = "transparent";
+              if (cell === cells[cells.length - 1]) cell.style.borderRightColor = "transparent";
+          });
+          spyRowHighlightTimers.set(row, setTimeout(() => restoreSpyRowHighlight(row), 400));
+      }
+  }
+
+  function isSpyProbeSentAlert(text, expectedCoordinates) {
+      const normalizedText = text.replace(/\s+/g, " ");
+      const sentMessage = /\b(?:send|sent)\s+(?:espionage|espionnage)\s+probes?\s+to\b/i.test(normalizedText)
+          || /sonde(?:s)?\s+d['’ ]espionnage.{0,50}\b(?:envoyée|envoyées|vers)\b/i.test(normalizedText);
+      if (!sentMessage) return false;
+
+      const alertCoordinates = normalizedText.match(/\b\d{1,2}\s*:\s*\d{1,3}\s*:\s*\d{1,2}\b/);
+      if (!expectedCoordinates || !alertCoordinates) return true;
+      return alertCoordinates[0].replace(/\s/g, "") === expectedCoordinates;
+  }
+
+  function spyRowCoordinates(row) {
+      const match = row.textContent.match(/\b\d{1,2}\s*:\s*\d{1,3}\s*:\s*\d{1,2}\b/);
+      return match ? match[0].replace(/\s/g, "") : null;
+  }
+
+  function clickSpyButtonAndConfirm(row, button) {
+      const expectedCoordinates = spyRowCoordinates(row);
+      let confirmed = false;
+      const observer = new MutationObserver(records => {
+          if (confirmed) return;
+          const alertDetected = records.some(record => {
+              const addedText = Array.from(record.addedNodes)
+                  .map(node => node.textContent || "")
+                  .join(" ");
+              const changedText = record.type === "characterData" ? record.target.textContent || "" : "";
+              return isSpyProbeSentAlert(`${addedText} ${changedText}`, expectedCoordinates);
+          });
+          if (!alertDetected) return;
+
+          confirmed = true;
+          clearTimeout(timeout);
+          observer.disconnect();
+          highlightSpyRow(row, "#ffff00", false);
+      });
+      const timeout = setTimeout(() => {
+          observer.disconnect();
+          if (!confirmed) highlightSpyRow(row, "#ff3030", true);
+      }, 1200);
+
+      observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+      button.click();
+  }
+
   function clickFirstSpyMessageOption(optionClass) {
       if (currentPage !== "messages") return;
       const activeElement = document.activeElement;
@@ -871,7 +969,12 @@ function initializeInfoComptePlus() {
 
       const optionButton = firstMessage
           && firstMessage.querySelector(`td.ogl-spyOptions button.icon.${optionClass}`);
-      if (optionButton) optionButton.click();
+      if (!optionButton) return;
+      if (optionClass === "icon_eye") {
+          clickSpyButtonAndConfirm(firstMessage, optionButton);
+          return;
+      }
+      optionButton.click();
   }
 
   function prefixSpyTablePlayersWithMineLevels() {
