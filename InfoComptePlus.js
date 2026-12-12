@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.45";
-  const VERSION_DATE = "12/12/2026 21:55";
+  const VERSION = "1.0.46";
+  const VERSION_DATE = "12/12/2026 22:05";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -878,6 +878,7 @@ function initializeInfoComptePlus() {
   function highlightSpyRow(row, color, fadeOut) {
       restoreSpyRowHighlight(row);
       const cells = Array.from(row.cells);
+      const borderWidth = fadeOut ? 3 : 2;
       spyRowOriginalStyles.set(row, cells.map(cell => ({
           cell,
           borderTop: cell.style.borderTop,
@@ -888,11 +889,11 @@ function initializeInfoComptePlus() {
       })));
 
       cells.forEach((cell, index) => {
-          cell.style.borderTop = `2px solid ${color}`;
-          cell.style.borderBottom = `2px solid ${color}`;
-          if (index === 0) cell.style.borderLeft = `2px solid ${color}`;
-          if (index === cells.length - 1) cell.style.borderRight = `2px solid ${color}`;
-          cell.style.transition = fadeOut ? "border-color 400ms ease" : "";
+          cell.style.borderTop = `${borderWidth}px solid ${color}`;
+          cell.style.borderBottom = `${borderWidth}px solid ${color}`;
+          if (index === 0) cell.style.borderLeft = `${borderWidth}px solid ${color}`;
+          if (index === cells.length - 1) cell.style.borderRight = `${borderWidth}px solid ${color}`;
+          cell.style.transition = fadeOut ? "border-color 1000ms ease" : "";
       });
 
       if (fadeOut) {
@@ -903,7 +904,7 @@ function initializeInfoComptePlus() {
               if (cell === cells[0]) cell.style.borderLeftColor = "transparent";
               if (cell === cells[cells.length - 1]) cell.style.borderRightColor = "transparent";
           });
-          spyRowHighlightTimers.set(row, setTimeout(() => restoreSpyRowHighlight(row), 400));
+          spyRowHighlightTimers.set(row, setTimeout(() => restoreSpyRowHighlight(row), 1000));
       }
   }
 
