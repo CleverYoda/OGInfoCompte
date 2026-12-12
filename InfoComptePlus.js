@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.52";
-  const VERSION_DATE = "12/12/2026 23:38";
+  const VERSION = "1.0.53";
+  const VERSION_DATE = "12/12/2026 23:48";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -959,7 +959,24 @@ function initializeInfoComptePlus() {
       if (activeElement
           && (activeElement.matches("input, textarea, select") || activeElement.isContentEditable)) return;
 
-      const reportRow = document.querySelector("table.ogl-spyTable tbody tr.ogl-marked:not(.spyTable-extended)");
+      const attackedRows = Array.from(document.querySelectorAll(
+          "table.ogl-spyTable tbody tr.ogi-attacked:not(.spyTable-extended)"
+      ));
+      const lastAttackedRow = attackedRows.length > 0
+          ? attackedRows[attackedRows.length - 1]
+          : null;
+      attackedRows.slice(0, -1).forEach(row => {
+          let nextRow = row.nextElementSibling;
+          while (nextRow && nextRow.classList.contains("spyTable-extended")) {
+              const extendedRow = nextRow;
+              nextRow = nextRow.nextElementSibling;
+              extendedRow.remove();
+          }
+          row.remove();
+      });
+
+      const reportRow = lastAttackedRow
+          || document.querySelector("table.ogl-spyTable tbody tr.ogl-marked:not(.spyTable-extended)");
       if (!reportRow) {
           showNotification("Aucun rapport d'espionnage sélectionné.", "error", "Fleet");
           return;
