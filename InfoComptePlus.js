@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.51";
-  const VERSION_DATE = "12/12/2026 23:05";
+  const VERSION = "1.0.52";
+  const VERSION_DATE = "12/12/2026 23:38";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -953,6 +953,46 @@ function initializeInfoComptePlus() {
       optionButton.click();
   }
 
+  function selectSecondWaveSpyFleet() {
+      if (currentPage !== "messages") return;
+      const activeElement = document.activeElement;
+      if (activeElement
+          && (activeElement.matches("input, textarea, select") || activeElement.isContentEditable)) return;
+
+      const reportRow = document.querySelector("table.ogl-spyTable tbody tr.ogl-marked:not(.spyTable-extended)");
+      if (!reportRow) {
+          showNotification("Aucun rapport d'espionnage sélectionné.", "error", "Fleet");
+          return;
+      }
+
+      if (reportRow.getAttribute("data") === "closed") {
+          const lootableCell = reportRow.querySelector("td.ogl-lootable");
+          if (!lootableCell) {
+              showNotification("Impossible de développer le détail du rapport sélectionné.", "error", "Fleet");
+              return;
+          }
+          lootableCell.click();
+      }
+
+      if (reportRow.getAttribute("data") !== "expanded") {
+          showNotification("Le détail du rapport d'espionnage n'a pas pu être développé.", "error", "Fleet");
+          return;
+      }
+
+      const waveRow = reportRow.nextElementSibling;
+      if (!waveRow || !waveRow.classList.contains("spyTable-extended")) {
+          showNotification("La deuxième vague de vaisseaux est introuvable.", "error", "Fleet");
+          return;
+      }
+
+      const fleetLink = waveRow.querySelector("td.ogl-cargo-choice a[href*='component=fleetdispatch']");
+      if (!fleetLink) {
+          showNotification("Le lien de flotte de la deuxième vague est introuvable.", "error", "Fleet");
+          return;
+      }
+      fleetLink.click();
+  }
+
   function prefixSpyTablePlayersWithMineLevels() {
       if (currentPage !== "messages") return;
       const activeElement = document.activeElement;
@@ -1570,6 +1610,9 @@ function initializeInfoComptePlus() {
                 if (currentPage=="trader") {
                     clearInterval(IdStartRefresh);
                     document.querySelector("div.hclock1").remove();
+                }
+                else if (currentPage=="messages") {
+                    selectSecondWaveSpyFleet();
                 }
                 else
                     if (currentPage=="fleetdispatch"){
