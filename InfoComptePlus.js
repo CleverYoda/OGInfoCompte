@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.47";
-  const VERSION_DATE = "12/12/2026 22:24";
+  const VERSION = "1.0.48";
+  const VERSION_DATE = "12/12/2026 22:34";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -893,13 +893,13 @@ function initializeInfoComptePlus() {
       })));
 
       cells.forEach((cell, index) => {
-          cell.style.borderTop = `${borderWidth}px solid ${color}`;
-          cell.style.borderBottom = `${borderWidth}px solid ${color}`;
-          if (index === 0) cell.style.borderLeft = `${borderWidth}px solid ${color}`;
-          if (index === cells.length - 1) cell.style.borderRight = `${borderWidth}px solid ${color}`;
+          cell.style.setProperty("border-top", `${borderWidth}px solid ${color}`, "important");
+          cell.style.setProperty("border-bottom", `${borderWidth}px solid ${color}`, "important");
+          if (index === 0) cell.style.setProperty("border-left", `${borderWidth}px solid ${color}`, "important");
+          if (index === cells.length - 1) cell.style.setProperty("border-right", `${borderWidth}px solid ${color}`, "important");
           if (fadeOut) {
-              cell.style.backgroundColor = "rgba(255, 0, 0, .28)";
-              cell.style.boxShadow = "inset 0 0 10px rgba(255, 0, 0, .9), 0 0 5px rgba(255, 0, 0, .85)";
+              cell.style.backgroundColor = "rgba(139, 0, 0, .38)";
+              cell.style.boxShadow = "inset 0 0 10px rgba(139, 0, 0, .95), 0 0 5px rgba(139, 0, 0, .9)";
               cell.style.transition = "border-color 1000ms ease, background-color 1000ms ease, box-shadow 1000ms ease";
           }
       });
@@ -907,10 +907,10 @@ function initializeInfoComptePlus() {
       if (fadeOut) {
           row.offsetWidth;
           cells.forEach(cell => {
-              cell.style.borderTopColor = "transparent";
-              cell.style.borderBottomColor = "transparent";
-              if (cell === cells[0]) cell.style.borderLeftColor = "transparent";
-              if (cell === cells[cells.length - 1]) cell.style.borderRightColor = "transparent";
+              cell.style.setProperty("border-top-color", "transparent", "important");
+              cell.style.setProperty("border-bottom-color", "transparent", "important");
+              if (cell === cells[0]) cell.style.setProperty("border-left-color", "transparent", "important");
+              if (cell === cells[cells.length - 1]) cell.style.setProperty("border-right-color", "transparent", "important");
               cell.style.backgroundColor = "transparent";
               cell.style.boxShadow = "inset 0 0 0 rgba(255, 0, 0, 0)";
           });
@@ -955,7 +955,7 @@ function initializeInfoComptePlus() {
       });
       const timeout = setTimeout(() => {
           observer.disconnect();
-          if (!confirmed) highlightSpyRow(row, "#ff3030", true);
+          if (!confirmed) highlightSpyRow(row, "#8b0000", true);
       }, 1200);
 
       observer.observe(document.body, { childList: true, characterData: true, subtree: true });
