@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.49";
-  const VERSION_DATE = "12/12/2026 22:42";
+  const VERSION = "1.0.50";
+  const VERSION_DATE = "12/12/2026 22:56";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -853,68 +853,39 @@ function initializeInfoComptePlus() {
       return message.querySelector("button.msgDeleteBtn[data-message-id], button.msgDeleteBtn");
   }
 
-  const spyRowOriginalStyles = new WeakMap();
-  const spyRowHighlightTimers = new WeakMap();
+  const spyButtonOriginalStyles = new WeakMap();
+  const spyButtonHighlightTimers = new WeakMap();
 
-  function restoreSpyRowHighlight(row) {
-      const timer = spyRowHighlightTimers.get(row);
+  function restoreSpyButtonHighlight(button) {
+      const timer = spyButtonHighlightTimers.get(button);
       if (timer !== undefined) {
           clearTimeout(timer);
-          spyRowHighlightTimers.delete(row);
+          spyButtonHighlightTimers.delete(button);
       }
 
-      const originalStyles = spyRowOriginalStyles.get(row);
+      const originalStyles = spyButtonOriginalStyles.get(button);
       if (!originalStyles) return;
-      originalStyles.forEach(({ cell, borderTop, borderRight, borderBottom, borderLeft, backgroundColor, boxShadow, transition }) => {
-          cell.style.borderTop = borderTop;
-          cell.style.borderRight = borderRight;
-          cell.style.borderBottom = borderBottom;
-          cell.style.borderLeft = borderLeft;
-          cell.style.backgroundColor = backgroundColor;
-          cell.style.boxShadow = boxShadow;
-          cell.style.transition = transition;
-      });
-      spyRowOriginalStyles.delete(row);
+      button.style.backgroundColor = originalStyles.backgroundColor;
+      button.style.boxShadow = originalStyles.boxShadow;
+      button.style.transition = originalStyles.transition;
+      spyButtonOriginalStyles.delete(button);
   }
 
-  function highlightSpyRow(row, color, fadeOut) {
-      restoreSpyRowHighlight(row);
-      const cells = Array.from(row.cells);
-      const borderWidth = fadeOut ? 3 : 2;
-      spyRowOriginalStyles.set(row, cells.map(cell => ({
-          cell,
-          borderTop: cell.style.borderTop,
-          borderRight: cell.style.borderRight,
-          borderBottom: cell.style.borderBottom,
-          borderLeft: cell.style.borderLeft,
-          backgroundColor: cell.style.backgroundColor,
-          boxShadow: cell.style.boxShadow,
-          transition: cell.style.transition
-      })));
-
-      cells.forEach((cell, index) => {
-          cell.style.setProperty("border-top", `${borderWidth}px solid ${color}`, "important");
-          cell.style.setProperty("border-bottom", `${borderWidth}px solid ${color}`, "important");
-          if (index === 0) cell.style.setProperty("border-left", `${borderWidth}px solid ${color}`, "important");
-          if (index === cells.length - 1) cell.style.setProperty("border-right", `${borderWidth}px solid ${color}`, "important");
-          if (fadeOut) {
-              cell.style.setProperty("background-color", "rgba(139, 0, 0, .65)", "important");
-              cell.style.boxShadow = "inset 0 0 10px rgba(139, 0, 0, .95), 0 0 5px rgba(139, 0, 0, .9)";
-              cell.style.transition = "border-color 2000ms ease, background-color 2000ms ease, box-shadow 2000ms ease";
-          }
+  function highlightSpyButton(button, color, fadeOut) {
+      restoreSpyButtonHighlight(button);
+      spyButtonOriginalStyles.set(button, {
+          backgroundColor: button.style.backgroundColor,
+          boxShadow: button.style.boxShadow,
+          transition: button.style.transition
       });
-
+      button.style.setProperty("background-color", color, "important");
+      button.style.boxShadow = `0 0 8px ${color}`;
       if (fadeOut) {
-          row.offsetWidth;
-          cells.forEach(cell => {
-              cell.style.setProperty("border-top-color", "transparent", "important");
-              cell.style.setProperty("border-bottom-color", "transparent", "important");
-              if (cell === cells[0]) cell.style.setProperty("border-left-color", "transparent", "important");
-              if (cell === cells[cells.length - 1]) cell.style.setProperty("border-right-color", "transparent", "important");
-              cell.style.setProperty("background-color", "transparent", "important");
-              cell.style.boxShadow = "inset 0 0 0 rgba(255, 0, 0, 0)";
-          });
-          spyRowHighlightTimers.set(row, setTimeout(() => restoreSpyRowHighlight(row), 2000));
+          button.style.transition = "background-color 2000ms ease, box-shadow 2000ms ease";
+          button.offsetWidth;
+          button.style.setProperty("background-color", "transparent", "important");
+          button.style.boxShadow = "0 0 0 transparent";
+          spyButtonHighlightTimers.set(button, setTimeout(() => restoreSpyButtonHighlight(button), 2000));
       }
   }
 
@@ -951,11 +922,11 @@ function initializeInfoComptePlus() {
           confirmed = true;
           clearTimeout(timeout);
           observer.disconnect();
-          highlightSpyRow(row, "#ffff00", false);
+          highlightSpyButton(button, "#32cd32", false);
       });
       const timeout = setTimeout(() => {
           observer.disconnect();
-          if (!confirmed) highlightSpyRow(row, "#8b0000", true);
+          if (!confirmed) highlightSpyButton(button, "#b00020", true);
       }, 1200);
 
       observer.observe(document.body, { childList: true, characterData: true, subtree: true });
