@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.46";
-  const VERSION_DATE = "12/12/2026 22:05";
+  const VERSION = "1.0.47";
+  const VERSION_DATE = "12/12/2026 22:24";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
@@ -865,11 +865,13 @@ function initializeInfoComptePlus() {
 
       const originalStyles = spyRowOriginalStyles.get(row);
       if (!originalStyles) return;
-      originalStyles.forEach(({ cell, borderTop, borderRight, borderBottom, borderLeft, transition }) => {
+      originalStyles.forEach(({ cell, borderTop, borderRight, borderBottom, borderLeft, backgroundColor, boxShadow, transition }) => {
           cell.style.borderTop = borderTop;
           cell.style.borderRight = borderRight;
           cell.style.borderBottom = borderBottom;
           cell.style.borderLeft = borderLeft;
+          cell.style.backgroundColor = backgroundColor;
+          cell.style.boxShadow = boxShadow;
           cell.style.transition = transition;
       });
       spyRowOriginalStyles.delete(row);
@@ -885,6 +887,8 @@ function initializeInfoComptePlus() {
           borderRight: cell.style.borderRight,
           borderBottom: cell.style.borderBottom,
           borderLeft: cell.style.borderLeft,
+          backgroundColor: cell.style.backgroundColor,
+          boxShadow: cell.style.boxShadow,
           transition: cell.style.transition
       })));
 
@@ -893,7 +897,11 @@ function initializeInfoComptePlus() {
           cell.style.borderBottom = `${borderWidth}px solid ${color}`;
           if (index === 0) cell.style.borderLeft = `${borderWidth}px solid ${color}`;
           if (index === cells.length - 1) cell.style.borderRight = `${borderWidth}px solid ${color}`;
-          cell.style.transition = fadeOut ? "border-color 1000ms ease" : "";
+          if (fadeOut) {
+              cell.style.backgroundColor = "rgba(255, 0, 0, .28)";
+              cell.style.boxShadow = "inset 0 0 10px rgba(255, 0, 0, .9), 0 0 5px rgba(255, 0, 0, .85)";
+              cell.style.transition = "border-color 1000ms ease, background-color 1000ms ease, box-shadow 1000ms ease";
+          }
       });
 
       if (fadeOut) {
@@ -903,6 +911,8 @@ function initializeInfoComptePlus() {
               cell.style.borderBottomColor = "transparent";
               if (cell === cells[0]) cell.style.borderLeftColor = "transparent";
               if (cell === cells[cells.length - 1]) cell.style.borderRightColor = "transparent";
+              cell.style.backgroundColor = "transparent";
+              cell.style.boxShadow = "inset 0 0 0 rgba(255, 0, 0, 0)";
           });
           spyRowHighlightTimers.set(row, setTimeout(() => restoreSpyRowHighlight(row), 1000));
       }
