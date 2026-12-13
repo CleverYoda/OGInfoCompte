@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.62";
-  const VERSION_DATE = "13/12/2026 01:44";
+  const VERSION = "1.0.63";
+  const VERSION_DATE = "13/12/2026 01:52";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_KEY = "OGInfoCompteMaxFleetSlot";
   const MAX_EXPEDITION_SLOT_KEY = "OGInfoCompteMaxExpeditions";
@@ -2066,25 +2066,40 @@ if (document.readyState === "loading") {
     whiteSpace: "pre-line"
   });
 
-  const pageLoadIndicator = document.createElement("span");
-  pageLoadIndicator.setAttribute("aria-label", "État du chargement de la page");
-  pageLoadIndicator.title = "Chargement terminé";
-  Object.assign(pageLoadIndicator.style, {
+  const statusIndicatorGroup = document.createElement("div");
+  Object.assign(statusIndicatorGroup.style, {
     position: "absolute",
     top: "7px",
     right: "7px",
-    display: "block",
-    width: "12px",
-    height: "12px",
-    borderRadius: "50%",
-    border: "1px solid #2b313b",
-    background: "#596170",
-    boxShadow:
-      "inset 1px 1px 2px rgba(255,255,255,.35),"
-      + "inset -2px -2px 3px rgba(0,0,0,.55),"
-      + "0 1px 2px rgba(0,0,0,.55)",
-    transition: "background 200ms ease, box-shadow 200ms ease"
+    display: "flex",
+    alignItems: "center",
+    gap: "4px"
   });
+
+  function createStatusIndicator(label) {
+    const indicator = document.createElement("span");
+    indicator.setAttribute("aria-label", label);
+    indicator.title = label;
+    Object.assign(indicator.style, {
+      display: "block",
+      width: "12px",
+      height: "12px",
+      flex: "0 0 12px",
+      borderRadius: "50%",
+      border: "1px solid #2b313b",
+      background: "#596170",
+      boxShadow:
+        "inset 1px 1px 2px rgba(255,255,255,.35),"
+        + "inset -2px -2px 3px rgba(0,0,0,.55),"
+        + "0 1px 2px rgba(0,0,0,.55)",
+      transition: "background 200ms ease, box-shadow 200ms ease"
+    });
+    return indicator;
+  }
+
+  const fleetAvailabilityIndicator = createStatusIndicator("Disponibilité des slots de flotte");
+  const expeditionAvailabilityIndicator = createStatusIndicator("Disponibilité des slots d'expédition");
+  const pageLoadIndicator = createStatusIndicator("État du chargement de la page");
   let pageLoadIndicatorTimer = null;
 
   function setPageLoadIndicator(state) {
@@ -2117,7 +2132,12 @@ if (document.readyState === "loading") {
     pageLoadIndicator.title = "Chargement terminé";
   }
 
-  panel.appendChild(pageLoadIndicator);
+  statusIndicatorGroup.append(
+    fleetAvailabilityIndicator,
+    expeditionAvailabilityIndicator,
+    pageLoadIndicator
+  );
+  panel.appendChild(statusIndicatorGroup);
   if (document.readyState === "complete") {
     setPageLoadIndicator("loaded");
   } else {
@@ -2276,37 +2296,6 @@ if (document.readyState === "loading") {
     fontWeight: "bold"
   });
   slotsLabel.append(document.createTextNode("Slots"), slotsRefreshIndicator);
-  function createSlotAvailabilityButton(abbreviation, label) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.tabIndex = -1;
-    button.setAttribute("aria-disabled", "true");
-    button.textContent = abbreviation;
-    button.title = `${label} : données indisponibles`;
-    button.setAttribute("aria-label", button.title);
-    Object.assign(button.style, {
-      display: "inline-flex",
-      width: "20px",
-      height: "18px",
-      flex: "0 0 20px",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: "0",
-      border: "1px solid #596170",
-      borderRadius: "4px",
-      appearance: "none",
-      background: "#596170",
-      color: "#fff",
-      font: "bold 9px Arial, sans-serif",
-      lineHeight: "1",
-      opacity: "1",
-      cursor: "default"
-    });
-    return button;
-  }
-  const fleetAvailabilityButton = createSlotAvailabilityButton("F", "Flottes");
-  const expeditionAvailabilityButton = createSlotAvailabilityButton("E", "Expéditions");
-
   const activityStatus = document.createElement("div");
   Object.assign(activityStatus.style, {
     display: "none",
@@ -2348,7 +2337,7 @@ if (document.readyState === "loading") {
     marginBottom: "2px",
     color: "#fff"
   });
-  slotsRow.append(slotsLabel, fleetAvailabilityButton, expeditionAvailabilityButton);
+  slotsRow.appendChild(slotsLabel);
   slotsToggle.addEventListener("change", () => {
     if (slotsToggle.checked) {
       startSlotsMonitor();
@@ -2760,7 +2749,7 @@ if (document.readyState === "loading") {
     }
   }
 
-  function updateSlotAvailabilityButton(button, label, used, total) {
+  function updateSlotAvailabilityIndicator(indicator, label, used, total) {
     let color = "#596170";
     let status = "données indisponibles";
     if (Number.isSafeInteger(used) && Number.isSafeInteger(total) && total > 0) {
@@ -2776,10 +2765,10 @@ if (document.readyState === "loading") {
         status = `${available} slot(s) disponible(s)`;
       }
     }
-    button.style.background = color;
-    button.style.borderColor = color;
-    button.title = `${label} : ${status}`;
-    button.setAttribute("aria-label", button.title);
+    indicator.style.background = color;
+    indicator.style.borderColor = color;
+    indicator.title = `${label} : ${status}`;
+    indicator.setAttribute("aria-label", indicator.title);
   }
 
   function refreshSlotsDisplay(showRefreshIndicator = false) {
@@ -2799,14 +2788,14 @@ if (document.readyState === "loading") {
     if (!document.querySelector("#eventContent")) {
       slotsDisplayValues.fleet.textContent = `-- / ${slotCapacities.fleet ?? "--"}`;
       slotsDisplayValues.expedition.textContent = `-- / ${slotCapacities.expedition ?? "--"}`;
-      updateSlotAvailabilityButton(
-        fleetAvailabilityButton,
+      updateSlotAvailabilityIndicator(
+        fleetAvailabilityIndicator,
         "Flottes",
         null,
         slotCapacities.fleet
       );
-      updateSlotAvailabilityButton(
-        expeditionAvailabilityButton,
+      updateSlotAvailabilityIndicator(
+        expeditionAvailabilityIndicator,
         "Expéditions",
         null,
         slotCapacities.expedition
@@ -2820,14 +2809,14 @@ if (document.readyState === "loading") {
     const expeditionUsed = expeditionStats.active + expeditionStats.returning;
     slotsDisplayValues.fleet.textContent = `${fleetUsed} / ${slotCapacities.fleet ?? "--"}`;
     slotsDisplayValues.expedition.textContent = `${expeditionUsed} / ${slotCapacities.expedition ?? "--"}`;
-    updateSlotAvailabilityButton(
-      fleetAvailabilityButton,
+    updateSlotAvailabilityIndicator(
+      fleetAvailabilityIndicator,
       "Flottes",
       fleetUsed,
       slotCapacities.fleet
     );
-    updateSlotAvailabilityButton(
-      expeditionAvailabilityButton,
+    updateSlotAvailabilityIndicator(
+      expeditionAvailabilityIndicator,
       "Expéditions",
       expeditionUsed,
       slotCapacities.expedition
