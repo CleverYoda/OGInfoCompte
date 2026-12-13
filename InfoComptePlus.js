@@ -1,9 +1,9 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.60";
-  const VERSION_DATE = "13/12/2026 01:18";
-  const FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
+  const VERSION = "1.0.61";
+  const VERSION_DATE = "13/12/2026 01:22";
+  const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_KEY = "OGInfoCompteMaxFleetSlot";
   const MAX_EXPEDITION_SLOT_KEY = "OGInfoCompteMaxExpeditions";
   const LEGACY_GROUPED_FLEET_CAPACITIES_KEY = "OGInfoCompteSlotCapacities";
@@ -11,7 +11,6 @@ window.OGInfoCompteStorage = (function() {
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
     { key: "cAdditionalDataStorage", path: "OGInfoCompte.DataComplement.DataStorage", format: "json" },
-    { key: "cAdditionalDataF", path: "OGInfoCompte.DataComplement.DataF", format: "json" },
     { key: "cAdditionalListPlanets", path: "OGInfoCompte.DataComplement.ListPlanets", format: "json" },
     { key: "cAdditionalActivePM", path: "OGInfoCompte.DataComplement.ActivePM", format: "json" },
     { key: "cAdditionalSpyReports", path: "OGInfoCompte.DataComplement.SpyReports", format: "json" },
@@ -61,8 +60,43 @@ window.OGInfoCompteStorage = (function() {
     if (serialized !== null) {
       return JSON.parse(serialized);
     }
-    const capacities = getPath(readRoot(), FLEET_CAPACITIES_PATH);
+    const capacities = getPath(readRoot(), LEGACY_FLEET_CAPACITIES_PATH);
     return capacities && typeof capacities === "object" ? capacities : null;
+  }
+
+  function parseSlotCapacity(value) {
+    const capacity = Number(value);
+    return Number.isSafeInteger(capacity) && capacity > 0 ? capacity : null;
+  }
+
+  function getFleetSlotCapacities() {
+    const storedFleet = localStorage.getItem(MAX_FLEET_SLOT_KEY);
+    const storedExpedition = localStorage.getItem(MAX_EXPEDITION_SLOT_KEY);
+    let legacyCapacities = null;
+
+    if (storedFleet === null || storedExpedition === null) {
+      legacyCapacities = getLegacyFleetCapacities();
+    }
+
+    const fleet = parseSlotCapacity(storedFleet)
+      || parseSlotCapacity(legacyCapacities && legacyCapacities.MxFleetSlot);
+    const expedition = parseSlotCapacity(storedExpedition)
+      || parseSlotCapacity(legacyCapacities && legacyCapacities.MxExpeditions);
+    if (fleet === null && expedition === null) return null;
+    return { fleet, expedition };
+  }
+
+  function setFleetSlotCapacities(capacities) {
+    const fleet = parseSlotCapacity(capacities && capacities.fleet);
+    const expedition = parseSlotCapacity(capacities && capacities.expedition);
+    if (fleet === null || expedition === null) {
+      throw new Error("Les capacités de flotte et d'expédition sont invalides.");
+    }
+
+    localStorage.removeItem(LEGACY_GROUPED_FLEET_CAPACITIES_KEY);
+    localStorage.removeItem(LEGACY_FLEET_CAPACITIES_KEY);
+    localStorage.setItem(MAX_FLEET_SLOT_KEY, String(fleet));
+    localStorage.setItem(MAX_EXPEDITION_SLOT_KEY, String(expedition));
   }
 
   function saveRoot(data) {
@@ -133,30 +167,9 @@ window.OGInfoCompteStorage = (function() {
     rootKey: ROOT_KEY,
     version: VERSION,
     versionDate: VERSION_DATE,
+    getFleetSlotCapacities,
+    setFleetSlotCapacities,
     get(path) {
-      if (path === FLEET_CAPACITIES_PATH) {
-        const fleet = localStorage.getItem(MAX_FLEET_SLOT_KEY);
-        const expedition = localStorage.getItem(MAX_EXPEDITION_SLOT_KEY);
-        if (fleet !== null || expedition !== null) {
-          let legacyCapacities = null;
-          if (fleet === null || expedition === null) {
-            legacyCapacities = getLegacyFleetCapacities();
-          }
-          return {
-            MxFleetSlot: fleet === null
-              ? legacyCapacities && legacyCapacities.MxFleetSlot
-              : Number(fleet),
-            MxExpeditions: expedition === null
-              ? legacyCapacities && legacyCapacities.MxExpeditions
-              : Number(expedition),
-            KeyTime: legacyCapacities && legacyCapacities.KeyTime
-          };
-        }
-        const legacyCapacities = getLegacyFleetCapacities();
-        if (legacyCapacities !== null) {
-          return JSON.parse(JSON.stringify(legacyCapacities));
-        }
-      }
       const value = getPath(readRoot(), path);
       if (value === undefined) return null;
       return value && typeof value === "object"
@@ -164,30 +177,11 @@ window.OGInfoCompteStorage = (function() {
         : value;
     },
     set(path, value) {
-      if (path === FLEET_CAPACITIES_PATH) {
-        const fleet = Number(value && value.MxFleetSlot);
-        const expedition = Number(value && value.MxExpeditions);
-        if (!Number.isSafeInteger(fleet) || fleet <= 0
-            || !Number.isSafeInteger(expedition) || expedition <= 0) {
-          throw new Error("Les capacités de flotte et d'expédition sont invalides.");
-        }
-        localStorage.removeItem(LEGACY_GROUPED_FLEET_CAPACITIES_KEY);
-        localStorage.removeItem(LEGACY_FLEET_CAPACITIES_KEY);
-        localStorage.setItem(MAX_FLEET_SLOT_KEY, String(fleet));
-        localStorage.setItem(MAX_EXPEDITION_SLOT_KEY, String(expedition));
-        return;
-      }
       const data = readRoot();
       setPath(data, path, value);
       saveRoot(data);
     },
     remove(path) {
-      if (path === FLEET_CAPACITIES_PATH) {
-        localStorage.removeItem(MAX_FLEET_SLOT_KEY);
-        localStorage.removeItem(MAX_EXPEDITION_SLOT_KEY);
-        localStorage.removeItem(LEGACY_GROUPED_FLEET_CAPACITIES_KEY);
-        localStorage.removeItem(LEGACY_FLEET_CAPACITIES_KEY);
-      }
       const data = readRoot();
       const parts = path.split(".");
       const property = parts.pop();
@@ -371,10 +365,10 @@ function initializeInfoComptePlus() {
   function SendSpyProbes() {
    let d;
                                 let maxFleetSlots=0;
-                                d = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.DataF");
+                                d = window.OGInfoCompteStorage.getFleetSlotCapacities();
                                 if (d!=null)
-                                    if (d.MxFleetSlot!=null)
-                                        maxFleetSlots = d.MxFleetSlot;
+                                    if (d.fleet!=null)
+                                        maxFleetSlots = d.fleet;
                                 if(maxFleetSlots==0)
                                     showNotification("maxFleetSlots not defined "+maxFleetSlots,"error","MaxSlot");
                                 let fleetList=0;
@@ -1754,12 +1748,11 @@ function initializeInfoComptePlus() {
                         let maxFleetSlots=0;
                         let maxExpeditionsSlots=0;
 
-                        d = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.DataF");
-                        if (d!=null)
-                            if (d.MxFleetSlot!=null) {
-                                maxFleetSlots = d.MxFleetSlot;
-                                maxExpeditionsSlots = d.MxExpeditions;
-                            }
+                        d = window.OGInfoCompteStorage.getFleetSlotCapacities();
+                        if (d!=null) {
+                            if (d.fleet!=null) maxFleetSlots = d.fleet;
+                            if (d.expedition!=null) maxExpeditionsSlots = d.expedition;
+                        }
                         if(maxFleetSlots==0)
                             showNotification("maxFleetSlots not defined "+maxFleetSlots,"error","MaxSlot");
                         let fleetList=0;
@@ -1866,12 +1859,11 @@ function initializeInfoComptePlus() {
                         let maxFleetSlots=0;
                         let maxExpeditionsSlots=0;
 
-                        d = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.DataF");
-                        if (d!=null)
-                            if (d.MxFleetSlot!=null) {
-                                maxFleetSlots = d.MxFleetSlot;
-                                maxExpeditionsSlots = d.MxExpeditions;
-                            }
+                        d = window.OGInfoCompteStorage.getFleetSlotCapacities();
+                        if (d!=null) {
+                            if (d.fleet!=null) maxFleetSlots = d.fleet;
+                            if (d.expedition!=null) maxExpeditionsSlots = d.expedition;
+                        }
                         if(maxFleetSlots==0)
                             showNotification("maxFleetSlots not defined "+maxFleetSlots,"error","MaxSlot");
                         let fleetList=0;
@@ -2689,25 +2681,24 @@ if (document.readyState === "loading") {
   function loadSavedSlotCapacities() {
     let saved;
     try {
-      saved = window.OGInfoCompteStorage.get("OGInfoCompte.DataComplement.DataF");
+      saved = window.OGInfoCompteStorage.getFleetSlotCapacities();
     } catch (error) {
       console.error("Impossible de lire les capacités de slots mémorisées.", error);
       showNotification("Impossible de lire les capacités de slots mémorisées.", "error", "Slots");
       return;
     }
     if (!saved || typeof saved !== "object") return;
-    const fleet = Number(saved.MxFleetSlot);
-    const expedition = Number(saved.MxExpeditions);
+    const fleet = Number(saved.fleet);
+    const expedition = Number(saved.expedition);
     if (Number.isSafeInteger(fleet) && fleet > 0) slotCapacities.fleet = fleet;
     if (Number.isSafeInteger(expedition) && expedition > 0) slotCapacities.expedition = expedition;
   }
 
   function persistSlotCapacities(capacities) {
     try {
-      window.OGInfoCompteStorage.set("OGInfoCompte.DataComplement.DataF", {
-        MxFleetSlot: capacities.fleet,
-        MxExpeditions: capacities.expedition,
-        KeyTime: formatTimestamp(new Date())
+      window.OGInfoCompteStorage.setFleetSlotCapacities({
+        fleet: capacities.fleet,
+        expedition: capacities.expedition
       });
       return true;
     } catch (error) {
