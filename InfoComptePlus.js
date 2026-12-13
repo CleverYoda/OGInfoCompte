@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.61";
-  const VERSION_DATE = "13/12/2026 01:22";
+  const VERSION = "1.0.62";
+  const VERSION_DATE = "13/12/2026 01:44";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_KEY = "OGInfoCompteMaxFleetSlot";
   const MAX_EXPEDITION_SLOT_KEY = "OGInfoCompteMaxExpeditions";
@@ -1997,6 +1997,7 @@ if (document.readyState === "loading") {
     : savedPanelVisibility === true;
   let pending = 0;
   let pageRequestsPending = 0;
+  let slotsUiReady = false;
   let ok = 0;
   let ko = 0;
   let generation = 0;
@@ -2101,6 +2102,9 @@ if (document.readyState === "loading") {
     if (state === "loaded") {
       pageLoadIndicator.style.background = "#32cd32";
       pageLoadIndicator.title = "Chargement terminé";
+      if (slotsUiReady && !slotsToggle.checked) {
+        refreshSlotsDisplay();
+      }
       pageLoadIndicatorTimer = setTimeout(() => {
         pageLoadIndicator.style.background = "#596170";
         pageLoadIndicator.title = "Chargement terminé";
@@ -2272,6 +2276,36 @@ if (document.readyState === "loading") {
     fontWeight: "bold"
   });
   slotsLabel.append(document.createTextNode("Slots"), slotsRefreshIndicator);
+  function createSlotAvailabilityButton(abbreviation, label) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.tabIndex = -1;
+    button.setAttribute("aria-disabled", "true");
+    button.textContent = abbreviation;
+    button.title = `${label} : données indisponibles`;
+    button.setAttribute("aria-label", button.title);
+    Object.assign(button.style, {
+      display: "inline-flex",
+      width: "20px",
+      height: "18px",
+      flex: "0 0 20px",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "0",
+      border: "1px solid #596170",
+      borderRadius: "4px",
+      appearance: "none",
+      background: "#596170",
+      color: "#fff",
+      font: "bold 9px Arial, sans-serif",
+      lineHeight: "1",
+      opacity: "1",
+      cursor: "default"
+    });
+    return button;
+  }
+  const fleetAvailabilityButton = createSlotAvailabilityButton("F", "Flottes");
+  const expeditionAvailabilityButton = createSlotAvailabilityButton("E", "Expéditions");
 
   const activityStatus = document.createElement("div");
   Object.assign(activityStatus.style, {
@@ -2310,10 +2344,11 @@ if (document.readyState === "loading") {
   Object.assign(slotsRow.style, {
     display: "flex",
     alignItems: "center",
+    gap: "4px",
     marginBottom: "2px",
     color: "#fff"
   });
-  slotsRow.appendChild(slotsLabel);
+  slotsRow.append(slotsLabel, fleetAvailabilityButton, expeditionAvailabilityButton);
   slotsToggle.addEventListener("change", () => {
     if (slotsToggle.checked) {
       startSlotsMonitor();
@@ -2386,6 +2421,7 @@ if (document.readyState === "loading") {
     });
     slotsDisplayValues[key] = valueCell;
   });
+  slotsUiReady = true;
 
   const dataRow = document.createElement("div");
   Object.assign(dataRow.style, {
@@ -2724,21 +2760,57 @@ if (document.readyState === "loading") {
     }
   }
 
-  function refreshSlotsDisplay() {
-    slotsRefreshIndicator.textContent = "*";
-    if (slotsRefreshIndicatorTimer !== null) {
-      clearTimeout(slotsRefreshIndicatorTimer);
+  function updateSlotAvailabilityButton(button, label, used, total) {
+    let color = "#596170";
+    let status = "données indisponibles";
+    if (Number.isSafeInteger(used) && Number.isSafeInteger(total) && total > 0) {
+      const available = Math.max(total - used, 0);
+      if (available === 0) {
+        color = "#b71c1c";
+        status = "aucun slot disponible";
+      } else if (used > total / 2) {
+        color = "#c77700";
+        status = `${available} slot(s) disponible(s), plus de la moitié utilisée`;
+      } else {
+        color = "#238b45";
+        status = `${available} slot(s) disponible(s)`;
+      }
     }
-    slotsRefreshIndicatorTimer = setTimeout(() => {
-      slotsRefreshIndicator.textContent = "";
-      slotsRefreshIndicatorTimer = null;
-    }, 300);
+    button.style.background = color;
+    button.style.borderColor = color;
+    button.title = `${label} : ${status}`;
+    button.setAttribute("aria-label", button.title);
+  }
+
+  function refreshSlotsDisplay(showRefreshIndicator = false) {
+    if (showRefreshIndicator) {
+      slotsRefreshIndicator.textContent = "*";
+      if (slotsRefreshIndicatorTimer !== null) {
+        clearTimeout(slotsRefreshIndicatorTimer);
+      }
+      slotsRefreshIndicatorTimer = setTimeout(() => {
+        slotsRefreshIndicator.textContent = "";
+        slotsRefreshIndicatorTimer = null;
+      }, 300);
+    }
 
     updateSlotCapacitiesFromPage();
 
     if (!document.querySelector("#eventContent")) {
       slotsDisplayValues.fleet.textContent = `-- / ${slotCapacities.fleet ?? "--"}`;
       slotsDisplayValues.expedition.textContent = `-- / ${slotCapacities.expedition ?? "--"}`;
+      updateSlotAvailabilityButton(
+        fleetAvailabilityButton,
+        "Flottes",
+        null,
+        slotCapacities.fleet
+      );
+      updateSlotAvailabilityButton(
+        expeditionAvailabilityButton,
+        "Expéditions",
+        null,
+        slotCapacities.expedition
+      );
       return;
     }
 
@@ -2748,6 +2820,18 @@ if (document.readyState === "loading") {
     const expeditionUsed = expeditionStats.active + expeditionStats.returning;
     slotsDisplayValues.fleet.textContent = `${fleetUsed} / ${slotCapacities.fleet ?? "--"}`;
     slotsDisplayValues.expedition.textContent = `${expeditionUsed} / ${slotCapacities.expedition ?? "--"}`;
+    updateSlotAvailabilityButton(
+      fleetAvailabilityButton,
+      "Flottes",
+      fleetUsed,
+      slotCapacities.fleet
+    );
+    updateSlotAvailabilityButton(
+      expeditionAvailabilityButton,
+      "Expéditions",
+      expeditionUsed,
+      slotCapacities.expedition
+    );
   }
 
   function startSlotsMonitor(persist = true) {
@@ -2762,13 +2846,13 @@ if (document.readyState === "loading") {
         return;
       }
     }
-    refreshSlotsDisplay();
+    refreshSlotsDisplay(true);
     if ((slotCapacities.fleet === null || slotCapacities.expedition === null)
         && !slotCapacityWarningShown) {
       slotCapacityWarningShown = true;
       showNotification("Capacité inconnue : ouvrez Fleet une fois pour mémoriser le nombre total de slots.", "warning", "Slots");
     }
-    slotsRefreshInterval = setInterval(refreshSlotsDisplay, 1200);
+    slotsRefreshInterval = setInterval(() => refreshSlotsDisplay(true), 1200);
   }
 
   function stopSlotsMonitor(persist = true) {
@@ -3395,6 +3479,10 @@ if (document.readyState === "loading") {
 
   // Actualisation générale
   function render() {
+    if (!slotsToggle.checked) {
+      refreshSlotsDisplay();
+    }
+
     if (!enabled) {
       status.textContent = "OFF";
       status.style.color = "#aaa";
@@ -4178,7 +4266,7 @@ if (document.readyState === "loading") {
   // Seulement lorsque le statut API est OK
   setInterval(() => {
     if (enabled && pending === 0) {
-      refreshFleetDisplay();
+      render();
     }
   }, FLEET_REFRESH_INTERVAL);
 
