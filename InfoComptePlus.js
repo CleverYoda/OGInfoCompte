@@ -1,10 +1,12 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.58";
-  const VERSION_DATE = "13/12/2026 00:41";
+  const VERSION = "1.0.59";
+  const VERSION_DATE = "13/12/2026 00:58";
   const FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
-  const FLEET_CAPACITIES_KEY = "OGInfoCompteSlotCapacities";
+  const MAX_FLEET_SLOT_KEY = "OGInfoCompteMaxFleetSlot";
+  const MAX_EXPEDITION_SLOT_KEY = "OGInfoCompteMaxExpeditions";
+  const LEGACY_GROUPED_FLEET_CAPACITIES_KEY = "OGInfoCompteSlotCapacities";
   const LEGACY_FLEET_CAPACITIES_KEY = "cAdditionalDataF";
   const LEGACY_KEYS = [
     { key: "cAdditionalData", path: "OGInfoCompte.DataComplement.Data", format: "json" },
@@ -49,6 +51,18 @@ window.OGInfoCompteStorage = (function() {
       throw new Error("Le format de OGInfoCompteStorageData est invalide.");
     }
     return data;
+  }
+
+  function getLegacyFleetCapacities() {
+    let serialized = localStorage.getItem(LEGACY_GROUPED_FLEET_CAPACITIES_KEY);
+    if (serialized === null) {
+      serialized = localStorage.getItem(LEGACY_FLEET_CAPACITIES_KEY);
+    }
+    if (serialized !== null) {
+      return JSON.parse(serialized);
+    }
+    const capacities = getPath(readRoot(), FLEET_CAPACITIES_PATH);
+    return capacities && typeof capacities === "object" ? capacities : null;
   }
 
   function saveRoot(data) {
@@ -121,15 +135,26 @@ window.OGInfoCompteStorage = (function() {
     versionDate: VERSION_DATE,
     get(path) {
       if (path === FLEET_CAPACITIES_PATH) {
-        let serializedCapacities = localStorage.getItem(FLEET_CAPACITIES_KEY);
-        if (serializedCapacities === null) {
-          serializedCapacities = localStorage.getItem(LEGACY_FLEET_CAPACITIES_KEY);
+        const fleet = localStorage.getItem(MAX_FLEET_SLOT_KEY);
+        const expedition = localStorage.getItem(MAX_EXPEDITION_SLOT_KEY);
+        if (fleet !== null || expedition !== null) {
+          let legacyCapacities = null;
+          if (fleet === null || expedition === null) {
+            legacyCapacities = getLegacyFleetCapacities();
+          }
+          return {
+            MxFleetSlot: fleet === null
+              ? legacyCapacities && legacyCapacities.MxFleetSlot
+              : Number(fleet),
+            MxExpeditions: expedition === null
+              ? legacyCapacities && legacyCapacities.MxExpeditions
+              : Number(expedition),
+            KeyTime: legacyCapacities && legacyCapacities.KeyTime
+          };
         }
-        if (serializedCapacities !== null) {
-          const capacities = JSON.parse(serializedCapacities);
-          return capacities && typeof capacities === "object"
-            ? JSON.parse(JSON.stringify(capacities))
-            : capacities;
+        const legacyCapacities = getLegacyFleetCapacities();
+        if (legacyCapacities !== null) {
+          return JSON.parse(JSON.stringify(legacyCapacities));
         }
       }
       const value = getPath(readRoot(), path);
@@ -140,7 +165,16 @@ window.OGInfoCompteStorage = (function() {
     },
     set(path, value) {
       if (path === FLEET_CAPACITIES_PATH) {
-        localStorage.setItem(FLEET_CAPACITIES_KEY, JSON.stringify(value));
+        const fleet = Number(value && value.MxFleetSlot);
+        const expedition = Number(value && value.MxExpeditions);
+        if (!Number.isSafeInteger(fleet) || fleet <= 0
+            || !Number.isSafeInteger(expedition) || expedition <= 0) {
+          throw new Error("Les capacités de flotte et d'expédition sont invalides.");
+        }
+        localStorage.removeItem(LEGACY_GROUPED_FLEET_CAPACITIES_KEY);
+        localStorage.removeItem(LEGACY_FLEET_CAPACITIES_KEY);
+        localStorage.setItem(MAX_FLEET_SLOT_KEY, String(fleet));
+        localStorage.setItem(MAX_EXPEDITION_SLOT_KEY, String(expedition));
         return;
       }
       const data = readRoot();
@@ -149,7 +183,9 @@ window.OGInfoCompteStorage = (function() {
     },
     remove(path) {
       if (path === FLEET_CAPACITIES_PATH) {
-        localStorage.removeItem(FLEET_CAPACITIES_KEY);
+        localStorage.removeItem(MAX_FLEET_SLOT_KEY);
+        localStorage.removeItem(MAX_EXPEDITION_SLOT_KEY);
+        localStorage.removeItem(LEGACY_GROUPED_FLEET_CAPACITIES_KEY);
         localStorage.removeItem(LEGACY_FLEET_CAPACITIES_KEY);
       }
       const data = readRoot();
@@ -2676,7 +2712,12 @@ if (document.readyState === "loading") {
       return true;
     } catch (error) {
       console.error("Impossible de mémoriser les capacités de slots.", error);
-      showNotification("Impossible de mémoriser les capacités de slots.", "error", "Slots");
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showNotification(
+        `Impossible de mémoriser les capacités de slots : ${errorMessage}`,
+        "error",
+        "Slots"
+      );
       return false;
     }
   }
