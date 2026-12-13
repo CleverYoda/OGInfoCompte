@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.66";
-  const VERSION_DATE = "13/12/2026 01:58";
+  const VERSION = "1.0.67";
+  const VERSION_DATE = "13/12/2026 02:10";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_KEY = "OGInfoCompteMaxFleetSlot";
   const MAX_EXPEDITION_SLOT_KEY = "OGInfoCompteMaxExpeditions";
@@ -2296,6 +2296,13 @@ if (document.readyState === "loading") {
     fontWeight: "bold"
   });
   slotsLabel.append(document.createTextNode("Slots"), slotsRefreshIndicator);
+
+  const localStorageSwitch = createOnOffSwitch("Afficher le contenu du LocalStorage");
+  const localStorageToggle = localStorageSwitch.input;
+  const localStorageLabel = localStorageSwitch.label;
+  localStorageLabel.style.cursor = "pointer";
+  localStorageLabel.append(document.createTextNode("LocalStorage"));
+
   const activityStatus = document.createElement("div");
   Object.assign(activityStatus.style, {
     display: "none",
@@ -2332,12 +2339,13 @@ if (document.readyState === "loading") {
   const slotsRow = document.createElement("div");
   Object.assign(slotsRow.style, {
     display: "flex",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: "4px",
     marginBottom: "2px",
     color: "#fff"
   });
-  slotsRow.appendChild(slotsLabel);
+  slotsRow.append(slotsLabel, localStorageLabel);
   slotsToggle.addEventListener("change", () => {
     if (slotsToggle.checked) {
       startSlotsMonitor();
@@ -2345,6 +2353,221 @@ if (document.readyState === "loading") {
       stopSlotsMonitor();
     }
   });
+
+  const localStorageViewer = document.createElement("div");
+  localStorageViewer.setAttribute("role", "dialog");
+  localStorageViewer.setAttribute("aria-modal", "true");
+  localStorageViewer.setAttribute("aria-label", "Contenu du stockage local");
+  Object.assign(localStorageViewer.style, {
+    display: "none",
+    position: "fixed",
+    inset: "0",
+    zIndex: "1000001",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "12px",
+    boxSizing: "border-box",
+    background: "rgba(0,0,0,.72)"
+  });
+
+  const localStorageViewerPanel = document.createElement("div");
+  Object.assign(localStorageViewerPanel.style, {
+    display: "flex",
+    flexDirection: "column",
+    width: "min(900px, 100%)",
+    maxHeight: "85vh",
+    overflow: "hidden",
+    boxSizing: "border-box",
+    padding: "12px",
+    border: "1px solid rgba(154,180,225,.7)",
+    borderRadius: "8px",
+    background: "linear-gradient(180deg, #29394e, #151c24)",
+    color: "#fff",
+    font: "12px Arial, sans-serif",
+    boxShadow: "0 8px 30px rgba(0,0,0,.75)"
+  });
+
+  const localStorageViewerHeader = document.createElement("div");
+  Object.assign(localStorageViewerHeader.style, {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "12px",
+    marginBottom: "8px"
+  });
+  const localStorageViewerTitle = document.createElement("strong");
+  localStorageViewerTitle.textContent = "LocalStorage";
+  localStorageViewerTitle.style.fontSize = "15px";
+  const localStorageViewerClose = document.createElement("button");
+  localStorageViewerClose.type = "button";
+  localStorageViewerClose.textContent = "Fermer";
+  Object.assign(localStorageViewerClose.style, {
+    padding: "5px 10px",
+    border: "1px solid #8a9bb0",
+    borderRadius: "4px",
+    background: "#26384d",
+    color: "#fff",
+    font: "bold 11px Arial, sans-serif",
+    cursor: "pointer"
+  });
+  localStorageViewerHeader.append(localStorageViewerTitle, localStorageViewerClose);
+
+  const localStorageViewerSummary = document.createElement("div");
+  Object.assign(localStorageViewerSummary.style, {
+    marginBottom: "8px",
+    color: "#d9e4f7",
+    font: "11px Arial, sans-serif",
+    lineHeight: "1.5",
+    overflowWrap: "anywhere"
+  });
+
+  const localStorageTableContainer = document.createElement("div");
+  Object.assign(localStorageTableContainer.style, {
+    minHeight: "0",
+    overflow: "auto",
+    border: "1px solid rgba(154,180,225,.4)",
+    borderRadius: "4px"
+  });
+  const localStorageTable = document.createElement("table");
+  Object.assign(localStorageTable.style, {
+    width: "100%",
+    borderCollapse: "collapse",
+    tableLayout: "fixed",
+    color: "#fff",
+    font: "11px Arial, sans-serif"
+  });
+  localStorageTableContainer.appendChild(localStorageTable);
+  localStorageViewerPanel.append(
+    localStorageViewerHeader,
+    localStorageViewerSummary,
+    localStorageTableContainer
+  );
+  localStorageViewer.appendChild(localStorageViewerPanel);
+
+  const localStorageKeyDescriptions = {
+    OGInfoCompteStorageData: "Stockage principal des paramètres et données d’InfoComptePlus.",
+    OGInfoCompteMaxFleetSlot: "Nombre maximal de slots de flotte.",
+    OGInfoCompteMaxExpeditions: "Nombre maximal de slots d’expédition.",
+    OGInfoCompteSlotCapacities: "Ancienne clé regroupant les capacités de flotte et d’expédition.",
+    cAdditionalDataF: "Ancienne clé des capacités de slots, conservée pour migration.",
+    "OGInfoCompte.MonitorApi.Enabled": "État activé/désactivé du moniteur API.",
+    "OGInfoCompte.MonitorApi.PanelVisible": "Visibilité du panneau InfoComptePlus.",
+    "OGInfoCompte.MonitorApi.ActivityMinDelay": "Délai minimal entre les actions Activity."
+  };
+
+  function getLocalStorageKeyDescription(key) {
+    if (localStorageKeyDescriptions[key]) return localStorageKeyDescriptions[key];
+    if (key.startsWith("cAdditional")) {
+      return "Ancienne clé InfoComptePlus conservée pour migration.";
+    }
+    return "Donnée enregistrée par le site ou une extension.";
+  }
+
+  function refreshLocalStorageViewer() {
+    try {
+      const entries = [];
+      let totalBytes = 0;
+      for (let index = 0; index < window.localStorage.length; index++) {
+        const key = window.localStorage.key(index);
+        if (key === null) continue;
+        const value = window.localStorage.getItem(key) || "";
+        const sizeBytes = (key.length + value.length) * 2;
+        totalBytes += sizeBytes;
+        entries.push({ key, value, sizeBytes });
+      }
+      entries.sort((left, right) => left.key.localeCompare(right.key));
+
+      localStorageViewerSummary.textContent =
+        `Origine : ${window.location.origin} · ${entries.length} clé(s) · `
+        + `${(totalBytes / 1024).toFixed(2)} Ko utilisés (estimation UTF-16 ; quota maximal non exposé par le navigateur).`;
+
+      localStorageTable.textContent = "";
+      const headerRow = localStorageTable.createTHead().insertRow();
+      ["Clé", "Valeur", "Description", "Taille (Ko)"].forEach(label => {
+        const cell = document.createElement("th");
+        cell.textContent = label;
+        Object.assign(cell.style, {
+          position: "sticky",
+          top: "0",
+          padding: "6px",
+          borderBottom: "1px solid #718096",
+          background: "#202d3d",
+          textAlign: "left",
+          verticalAlign: "top"
+        });
+        headerRow.appendChild(cell);
+      });
+
+      const body = localStorageTable.createTBody();
+      if (entries.length === 0) {
+        const row = body.insertRow();
+        const cell = row.insertCell();
+        cell.colSpan = 4;
+        cell.textContent = "Aucune clé enregistrée.";
+        cell.style.padding = "8px";
+      }
+
+      entries.forEach(({ key, value, sizeBytes }) => {
+        const row = body.insertRow();
+        [key, value, getLocalStorageKeyDescription(key), `${(sizeBytes / 1024).toFixed(2)} Ko`]
+          .forEach((text, columnIndex) => {
+            const cell = row.insertCell();
+            Object.assign(cell.style, {
+              padding: "6px",
+              borderBottom: "1px solid rgba(154,180,225,.25)",
+              verticalAlign: "top",
+              overflowWrap: "anywhere",
+              fontFamily: columnIndex < 2 ? "monospace" : "Arial, sans-serif",
+              fontSize: "10px"
+            });
+            if (columnIndex === 1) {
+              const valueContent = document.createElement("pre");
+              valueContent.textContent = value;
+              Object.assign(valueContent.style, {
+                maxHeight: "120px",
+                margin: "0",
+                overflow: "auto",
+                whiteSpace: "pre-wrap",
+                overflowWrap: "anywhere",
+                font: "inherit"
+              });
+              cell.appendChild(valueContent);
+            } else {
+              cell.textContent = text;
+            }
+          });
+      });
+      return true;
+    } catch (error) {
+      console.error("Impossible de lire le contenu du LocalStorage.", error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showNotification(
+        `Impossible de lire le LocalStorage : ${errorMessage}`,
+        "error",
+        "LocalStorage"
+      );
+      return false;
+    }
+  }
+
+  function closeLocalStorageViewer() {
+    localStorageViewer.style.display = "none";
+    localStorageToggle.checked = false;
+    localStorageSwitch.sync();
+  }
+
+  localStorageToggle.addEventListener("change", () => {
+    if (!localStorageToggle.checked) {
+      localStorageViewer.style.display = "none";
+      return;
+    }
+    if (!refreshLocalStorageViewer()) {
+      closeLocalStorageViewer();
+      return;
+    }
+    localStorageViewer.style.display = "flex";
+  });
+  localStorageViewerClose.addEventListener("click", closeLocalStorageViewer);
 
   const activityResourceSummaryElement = document.createElement("table");
   Object.assign(activityResourceSummaryElement.style, {
@@ -2549,6 +2772,7 @@ if (document.readyState === "loading") {
     fleetDetails
   );
   document.body.appendChild(panel);
+  document.body.appendChild(localStorageViewer);
 
   window.addEventListener("keydown", event => {
     if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
