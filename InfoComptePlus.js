@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.63";
-  const VERSION_DATE = "13/12/2026 01:52";
+  const VERSION = "1.0.66";
+  const VERSION_DATE = "13/12/2026 01:58";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_KEY = "OGInfoCompteMaxFleetSlot";
   const MAX_EXPEDITION_SLOT_KEY = "OGInfoCompteMaxExpeditions";
@@ -2069,7 +2069,7 @@ if (document.readyState === "loading") {
   const statusIndicatorGroup = document.createElement("div");
   Object.assign(statusIndicatorGroup.style, {
     position: "absolute",
-    top: "7px",
+    top: "4px",
     right: "7px",
     display: "flex",
     alignItems: "center",
@@ -3707,8 +3707,7 @@ if (document.readyState === "loading") {
 
     activityCompletionSummaryElement.textContent =
       `Durée totale : ${formatActivityDuration(completion.durationMs)}`
-      + `\nPlanètes scannées : ${completion.planetsScanned}`
-      + ` / Lunes scannées : ${completion.moonsScanned}`;
+      + `\nP ${completion.planetsScanned} / M ${completion.moonsScanned}`;
     activityCompletionSummaryElement.style.whiteSpace = "pre-line";
     activityCompletionSummaryElement.style.display = "block";
   }
