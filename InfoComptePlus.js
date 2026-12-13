@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.59";
-  const VERSION_DATE = "13/12/2026 00:58";
+  const VERSION = "1.0.60";
+  const VERSION_DATE = "13/12/2026 01:18";
   const FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_KEY = "OGInfoCompteMaxFleetSlot";
   const MAX_EXPEDITION_SLOT_KEY = "OGInfoCompteMaxExpeditions";
@@ -2707,7 +2707,7 @@ if (document.readyState === "loading") {
       window.OGInfoCompteStorage.set("OGInfoCompte.DataComplement.DataF", {
         MxFleetSlot: capacities.fleet,
         MxExpeditions: capacities.expedition,
-        KeyTime: GetTimeObject()
+        KeyTime: formatTimestamp(new Date())
       });
       return true;
     } catch (error) {
@@ -3858,7 +3858,7 @@ if (document.readyState === "loading") {
     if (!persistSlotCapacities(capacities)) return false;
     slotCapacities = capacities;
     showNotification(
-      `FleetSlots set to : <br>Fleet: ${capacities.fleet}<br>Expeditions: ${capacities.expedition}<br>${GetTimeObject()}`,
+      `FleetSlots set to : <br>Fleet: ${capacities.fleet}<br>Expeditions: ${capacities.expedition}<br>${formatTimestamp(new Date())}`,
       "info",
       "MaxSlot"
     );
