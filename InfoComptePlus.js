@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.68";
-  const VERSION_DATE = "13/12/2026 02:20";
+  const VERSION = "1.0.69";
+  const VERSION_DATE = "13/12/2026 02:29";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_KEY = "OGInfoCompteMaxFleetSlot";
   const MAX_EXPEDITION_SLOT_KEY = "OGInfoCompteMaxExpeditions";
@@ -60,13 +60,72 @@ window.OGInfoCompteStorage = (function() {
     if (serialized !== null) {
       return JSON.parse(serialized);
     }
-    const capacities = getPath(readRoot(), LEGACY_FLEET_CAPACITIES_PATH);
-    return capacities && typeof capacities === "object" ? capacities : null;
+    const data = readRoot();
+    const capacities = getPath(data, LEGACY_FLEET_CAPACITIES_PATH);
+    if (capacities && typeof capacities === "object") return capacities;
+    const dataSlots = getPath(data, "OGInfoCompte.DataSlots");
+    return dataSlots && typeof dataSlots === "object"
+      ? {
+        MxFleetSlot: dataSlots[MAX_FLEET_SLOT_KEY],
+        MxExpeditions: dataSlots[MAX_EXPEDITION_SLOT_KEY]
+      }
+      : null;
   }
 
   function parseSlotCapacity(value) {
     const capacity = Number(value);
     return Number.isSafeInteger(capacity) && capacity > 0 ? capacity : null;
+  }
+
+  function syncFleetSlotDataRoot(fleet, expedition) {
+    const data = readRoot();
+    const infoCompte = data.OGInfoCompte;
+    const dataComplement = infoCompte.DataComplement;
+    let changed = false;
+
+    if (dataComplement && typeof dataComplement === "object"
+        && Object.prototype.hasOwnProperty.call(dataComplement, "DataF")) {
+      delete dataComplement.DataF;
+      changed = true;
+    }
+
+    let dataSlots = infoCompte.DataSlots;
+    if (!dataSlots || typeof dataSlots !== "object" || Array.isArray(dataSlots)) {
+      if (fleet !== null || expedition !== null) {
+        dataSlots = {};
+        infoCompte.DataSlots = dataSlots;
+        changed = true;
+      } else {
+        if (Object.prototype.hasOwnProperty.call(infoCompte, "DataSlots")) {
+          delete infoCompte.DataSlots;
+          changed = true;
+        }
+        dataSlots = null;
+      }
+    }
+
+    if (dataSlots) {
+      [
+        [MAX_FLEET_SLOT_KEY, fleet],
+        [MAX_EXPEDITION_SLOT_KEY, expedition]
+      ].forEach(([key, capacity]) => {
+        if (capacity === null) {
+          if (Object.prototype.hasOwnProperty.call(dataSlots, key)) {
+            delete dataSlots[key];
+            changed = true;
+          }
+        } else if (dataSlots[key] !== capacity) {
+          dataSlots[key] = capacity;
+          changed = true;
+        }
+      });
+
+      if (Object.keys(dataSlots).length === 0) {
+        delete infoCompte.DataSlots;
+        changed = true;
+      }
+    }
+    if (changed) saveRoot(data);
   }
 
   function getFleetSlotCapacities() {
@@ -97,6 +156,28 @@ window.OGInfoCompteStorage = (function() {
     localStorage.removeItem(LEGACY_FLEET_CAPACITIES_KEY);
     localStorage.setItem(MAX_FLEET_SLOT_KEY, String(fleet));
     localStorage.setItem(MAX_EXPEDITION_SLOT_KEY, String(expedition));
+    syncFleetSlotDataRoot(fleet, expedition);
+  }
+
+  function migrateFleetSlotData() {
+    const legacyCapacities = getLegacyFleetCapacities();
+    const storedFleet = parseSlotCapacity(localStorage.getItem(MAX_FLEET_SLOT_KEY));
+    const storedExpedition = parseSlotCapacity(localStorage.getItem(MAX_EXPEDITION_SLOT_KEY));
+    const fleet = storedFleet
+      || parseSlotCapacity(legacyCapacities && legacyCapacities.MxFleetSlot);
+    const expedition = storedExpedition
+      || parseSlotCapacity(legacyCapacities && legacyCapacities.MxExpeditions);
+
+    if (fleet !== null && storedFleet === null) {
+      localStorage.setItem(MAX_FLEET_SLOT_KEY, String(fleet));
+    }
+    if (expedition !== null && storedExpedition === null) {
+      localStorage.setItem(MAX_EXPEDITION_SLOT_KEY, String(expedition));
+    }
+
+    syncFleetSlotDataRoot(fleet, expedition);
+    localStorage.removeItem(LEGACY_GROUPED_FLEET_CAPACITIES_KEY);
+    localStorage.removeItem(LEGACY_FLEET_CAPACITIES_KEY);
   }
 
   function saveRoot(data) {
@@ -161,6 +242,12 @@ window.OGInfoCompteStorage = (function() {
     migrateLegacyKeys();
   } catch (error) {
     console.error("Impossible d'initialiser le stockage unifié OGInfoCompte.", error);
+  }
+
+  try {
+    migrateFleetSlotData();
+  } catch (error) {
+    console.error("Impossible d'initialiser le stockage des capacités de slots.", error);
   }
 
   return {
