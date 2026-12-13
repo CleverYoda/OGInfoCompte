@@ -1,11 +1,15 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.69";
-  const VERSION_DATE = "13/12/2026 02:29";
+  const VERSION = "1.0.70";
+  const VERSION_DATE = "13/12/2026 02:38";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
-  const MAX_FLEET_SLOT_KEY = "OGInfoCompteMaxFleetSlot";
-  const MAX_EXPEDITION_SLOT_KEY = "OGInfoCompteMaxExpeditions";
+  const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
+  const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
+  const LEGACY_MAX_FLEET_SLOT_KEY = "OGInfoCompteMaxFleetSlot";
+  const LEGACY_MAX_EXPEDITION_SLOT_KEY = "OGInfoCompteMaxExpeditions";
+  const LEGACY_MAX_FLEET_SLOT_FIELD = "OGInfoCompteMaxFleetSlot";
+  const LEGACY_MAX_EXPEDITION_SLOT_FIELD = "OGInfoCompteMaxExpeditions";
   const LEGACY_GROUPED_FLEET_CAPACITIES_KEY = "OGInfoCompteSlotCapacities";
   const LEGACY_FLEET_CAPACITIES_KEY = "cAdditionalDataF";
   const LEGACY_KEYS = [
@@ -64,11 +68,15 @@ window.OGInfoCompteStorage = (function() {
     const capacities = getPath(data, LEGACY_FLEET_CAPACITIES_PATH);
     if (capacities && typeof capacities === "object") return capacities;
     const dataSlots = getPath(data, "OGInfoCompte.DataSlots");
-    return dataSlots && typeof dataSlots === "object"
-      ? {
-        MxFleetSlot: dataSlots[MAX_FLEET_SLOT_KEY],
-        MxExpeditions: dataSlots[MAX_EXPEDITION_SLOT_KEY]
-      }
+    if (!dataSlots || typeof dataSlots !== "object") return null;
+    const fleet = dataSlots[MAX_FLEET_SLOT_FIELD] != null
+      ? dataSlots[MAX_FLEET_SLOT_FIELD]
+      : dataSlots[LEGACY_MAX_FLEET_SLOT_FIELD];
+    const expedition = dataSlots[MAX_EXPEDITION_SLOT_FIELD] != null
+      ? dataSlots[MAX_EXPEDITION_SLOT_FIELD]
+      : dataSlots[LEGACY_MAX_EXPEDITION_SLOT_FIELD];
+    return fleet != null || expedition != null
+      ? { MxFleetSlot: fleet, MxExpeditions: expedition }
       : null;
   }
 
@@ -106,16 +114,20 @@ window.OGInfoCompteStorage = (function() {
 
     if (dataSlots) {
       [
-        [MAX_FLEET_SLOT_KEY, fleet],
-        [MAX_EXPEDITION_SLOT_KEY, expedition]
-      ].forEach(([key, capacity]) => {
+        [MAX_FLEET_SLOT_FIELD, LEGACY_MAX_FLEET_SLOT_FIELD, fleet],
+        [MAX_EXPEDITION_SLOT_FIELD, LEGACY_MAX_EXPEDITION_SLOT_FIELD, expedition]
+      ].forEach(([field, legacyField, capacity]) => {
+        if (Object.prototype.hasOwnProperty.call(dataSlots, legacyField)) {
+          delete dataSlots[legacyField];
+          changed = true;
+        }
         if (capacity === null) {
-          if (Object.prototype.hasOwnProperty.call(dataSlots, key)) {
-            delete dataSlots[key];
+          if (Object.prototype.hasOwnProperty.call(dataSlots, field)) {
+            delete dataSlots[field];
             changed = true;
           }
-        } else if (dataSlots[key] !== capacity) {
-          dataSlots[key] = capacity;
+        } else if (dataSlots[field] !== capacity) {
+          dataSlots[field] = capacity;
           changed = true;
         }
       });
@@ -129,17 +141,19 @@ window.OGInfoCompteStorage = (function() {
   }
 
   function getFleetSlotCapacities() {
-    const storedFleet = localStorage.getItem(MAX_FLEET_SLOT_KEY);
-    const storedExpedition = localStorage.getItem(MAX_EXPEDITION_SLOT_KEY);
+    const data = readRoot();
+    const dataSlots = getPath(data, "OGInfoCompte.DataSlots");
+    const storedFleet = parseSlotCapacity(dataSlots && dataSlots[MAX_FLEET_SLOT_FIELD]);
+    const storedExpedition = parseSlotCapacity(dataSlots && dataSlots[MAX_EXPEDITION_SLOT_FIELD]);
     let legacyCapacities = null;
 
     if (storedFleet === null || storedExpedition === null) {
       legacyCapacities = getLegacyFleetCapacities();
     }
 
-    const fleet = parseSlotCapacity(storedFleet)
+    const fleet = storedFleet
       || parseSlotCapacity(legacyCapacities && legacyCapacities.MxFleetSlot);
-    const expedition = parseSlotCapacity(storedExpedition)
+    const expedition = storedExpedition
       || parseSlotCapacity(legacyCapacities && legacyCapacities.MxExpeditions);
     if (fleet === null && expedition === null) return null;
     return { fleet, expedition };
@@ -152,30 +166,29 @@ window.OGInfoCompteStorage = (function() {
       throw new Error("Les capacités de flotte et d'expédition sont invalides.");
     }
 
+    syncFleetSlotDataRoot(fleet, expedition);
+    localStorage.removeItem(LEGACY_MAX_FLEET_SLOT_KEY);
+    localStorage.removeItem(LEGACY_MAX_EXPEDITION_SLOT_KEY);
     localStorage.removeItem(LEGACY_GROUPED_FLEET_CAPACITIES_KEY);
     localStorage.removeItem(LEGACY_FLEET_CAPACITIES_KEY);
-    localStorage.setItem(MAX_FLEET_SLOT_KEY, String(fleet));
-    localStorage.setItem(MAX_EXPEDITION_SLOT_KEY, String(expedition));
-    syncFleetSlotDataRoot(fleet, expedition);
   }
 
   function migrateFleetSlotData() {
+    const data = readRoot();
+    const dataSlots = getPath(data, "OGInfoCompte.DataSlots");
     const legacyCapacities = getLegacyFleetCapacities();
-    const storedFleet = parseSlotCapacity(localStorage.getItem(MAX_FLEET_SLOT_KEY));
-    const storedExpedition = parseSlotCapacity(localStorage.getItem(MAX_EXPEDITION_SLOT_KEY));
-    const fleet = storedFleet
+    const fleet = parseSlotCapacity(dataSlots && dataSlots[MAX_FLEET_SLOT_FIELD])
+      || parseSlotCapacity(localStorage.getItem(LEGACY_MAX_FLEET_SLOT_KEY))
+      || parseSlotCapacity(dataSlots && dataSlots[LEGACY_MAX_FLEET_SLOT_FIELD])
       || parseSlotCapacity(legacyCapacities && legacyCapacities.MxFleetSlot);
-    const expedition = storedExpedition
+    const expedition = parseSlotCapacity(dataSlots && dataSlots[MAX_EXPEDITION_SLOT_FIELD])
+      || parseSlotCapacity(localStorage.getItem(LEGACY_MAX_EXPEDITION_SLOT_KEY))
+      || parseSlotCapacity(dataSlots && dataSlots[LEGACY_MAX_EXPEDITION_SLOT_FIELD])
       || parseSlotCapacity(legacyCapacities && legacyCapacities.MxExpeditions);
 
-    if (fleet !== null && storedFleet === null) {
-      localStorage.setItem(MAX_FLEET_SLOT_KEY, String(fleet));
-    }
-    if (expedition !== null && storedExpedition === null) {
-      localStorage.setItem(MAX_EXPEDITION_SLOT_KEY, String(expedition));
-    }
-
     syncFleetSlotDataRoot(fleet, expedition);
+    localStorage.removeItem(LEGACY_MAX_FLEET_SLOT_KEY);
+    localStorage.removeItem(LEGACY_MAX_EXPEDITION_SLOT_KEY);
     localStorage.removeItem(LEGACY_GROUPED_FLEET_CAPACITIES_KEY);
     localStorage.removeItem(LEGACY_FLEET_CAPACITIES_KEY);
   }
@@ -2546,8 +2559,8 @@ if (document.readyState === "loading") {
 
   const localStorageKeyDescriptions = {
     OGInfoCompteStorageData: "Stockage principal des paramètres et données d’InfoComptePlus.",
-    OGInfoCompteMaxFleetSlot: "Nombre maximal de slots de flotte.",
-    OGInfoCompteMaxExpeditions: "Nombre maximal de slots d’expédition.",
+    OGInfoCompteMaxFleetSlot: "Ancienne clé séparée migrée vers DataSlots.MaxNbFleetSlot.",
+    OGInfoCompteMaxExpeditions: "Ancienne clé séparée migrée vers DataSlots.MaxNbExpeditions.",
     OGInfoCompteSlotCapacities: "Ancienne clé regroupant les capacités de flotte et d’expédition.",
     cAdditionalDataF: "Ancienne clé des capacités de slots, conservée pour migration.",
     "OGInfoCompte.MonitorApi.Enabled": "État activé/désactivé du moniteur API.",
