@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.76";
-  const VERSION_DATE = "16/12/2026 00:26";
+  const VERSION = "1.0.77";
+  const VERSION_DATE = "16/12/2026 00:33";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -2116,6 +2116,7 @@ if (document.readyState === "loading") {
   let dataScanTimerResolve = null;
   let dataScanRunner = false;
   let dataScanStartedAt = null;
+  let dataScanWaitMs = 0;
   let dataScanElapsedInterval = null;
   let messageHolderForReports = null;
   let spyReportViewElement = null;
@@ -2847,7 +2848,7 @@ if (document.readyState === "loading") {
   );
 
   const dataElapsedLabel = document.createElement("div");
-  dataElapsedLabel.textContent = "Temps : 00:00:00.000";
+  dataElapsedLabel.textContent = "Attente aléatoire : 0 ms | Temps total : 00:00:00.000";
   Object.assign(dataElapsedLabel.style, {
     marginBottom: "2px",
     color: "#d9e4f7",
@@ -2900,11 +2901,13 @@ if (document.readyState === "loading") {
   function updateDataScanElapsed() {
     if (dataScanStartedAt === null) return;
     dataElapsedLabel.textContent =
-      `Temps : ${formatDataScanElapsed(Date.now() - dataScanStartedAt)}`;
+      `Attente aléatoire : ${dataScanWaitMs} ms | `
+      + `Temps total : ${formatDataScanElapsed(Date.now() - dataScanStartedAt)}`;
   }
 
   function startDataScanElapsed(startedAt) {
     dataScanStartedAt = startedAt;
+    dataScanWaitMs = 0;
     updateDataScanElapsed();
     if (dataScanElapsedInterval !== null) {
       clearInterval(dataScanElapsedInterval);
@@ -3144,6 +3147,8 @@ if (document.readyState === "loading") {
         if (!state || !state.active) return;
         if (!state.initialPending) {
           const delay = state.refresh + Math.floor(Math.random() * 501);
+          dataScanWaitMs = delay;
+          updateDataScanElapsed();
           await new Promise(resolve => {
             dataScanTimerResolve = resolve;
             dataScanTimer = setTimeout(() => {
