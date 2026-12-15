@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.73";
-  const VERSION_DATE = "16/12/2026 00:02";
+  const VERSION = "1.0.74";
+  const VERSION_DATE = "16/12/2026 00:15";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -2933,8 +2933,12 @@ if (document.readyState === "loading") {
 
     try {
       const state = JSON.parse(serializedState);
+      if (state && typeof state.initialPending !== "boolean") {
+        state.initialPending = false;
+      }
       if (!state
           || typeof state.active !== "boolean"
+          || typeof state.initialPending !== "boolean"
           || !Number.isSafeInteger(state.count)
           || state.count < 0
           || !Number.isInteger(state.galaxy)
@@ -2975,7 +2979,8 @@ if (document.readyState === "loading") {
         system: settings.system,
         refresh: settings.refresh,
         initialSystem: options.initialSystem ?? settings.system,
-        startedAt: options.startedAt ?? Date.now()
+        startedAt: options.startedAt ?? Date.now(),
+        initialPending: options.initialPending === true
       }));
       return true;
     } catch (error) {
@@ -3014,45 +3019,17 @@ if (document.readyState === "loading") {
     );
     const state = readDataScanState();
     const count = (state ? state.count : 0) + 1;
-    const nextSystem = settings.system >= 499 ? 1 : settings.system + 1;
-    const cycleCompleted = Boolean(state
-      && state.active
-      && nextSystem === state.initialSystem);
     updateDataScanCounter(count);
-    dataSystemInput.value = String(nextSystem);
 
-    if (dataSwitch.input.checked && !saveDataScanState(count, {
-      ...settings,
-      system: nextSystem
-    }, {
-      initialSystem: state ? state.initialSystem : settings.system,
-      startedAt: state ? state.startedAt : Date.now()
-    })) {
-      dataSwitch.input.checked = false;
-      dataSwitch.sync();
-      stopDataScan(false);
-      return;
-    }
-
-    if (cycleCompleted) {
-      dataSwitch.input.checked = false;
-      dataSwitch.sync();
-      const completedStateSaved = saveDataScanState(count, {
-        ...settings,
-        system: nextSystem
-      }, {
-        active: false,
-        initialSystem: state.initialSystem,
-        startedAt: state.startedAt
-      });
-      stopDataScan(!completedStateSaved);
-      stopDataScanElapsed();
-    }
-
+    const activeState = state || {
+      initialSystem: settings.system,
+      startedAt: Date.now(),
+      initialPending: true
+    };
     const galaxyInput = document.getElementById("galaxy_input");
     const systemInput = document.getElementById("system_input");
-    if (!galaxyInput || !systemInput || typeof submitOnKey !== "function") {
-      console.error("Contrôles galaxie/système ou submitOnKey introuvables.");
+    if (!galaxyInput || !systemInput) {
+      console.error("Contrôles galaxie/système introuvables.");
       showNotification("Impossible de lancer DATA : page Galaxie introuvable.", "error", "DATA");
       dataSwitch.input.checked = false;
       dataSwitch.sync();
@@ -3060,33 +3037,93 @@ if (document.readyState === "loading") {
       return;
     }
 
-    galaxyInput.value = String(settings.galaxy);
-    systemInput.value = String(settings.system - 1);
-    window.galaxy = settings.galaxy;
-    window.system = settings.system - 1;
-    galaxyInput.dispatchEvent(new Event("input", { bubbles: true }));
-    systemInput.dispatchEvent(new Event("input", { bubbles: true }));
-
-    try {
-      submitOnKey("ArrowRight");
-    } catch (error) {
-      console.error("submitOnKey a échoué ; utilisation de trySubmit.", error);
-      if (typeof trySubmit !== "function") {
-        throw error;
-      }
+    if (activeState.initialPending) {
       galaxyInput.value = String(settings.galaxy);
       systemInput.value = String(settings.system);
       window.galaxy = settings.galaxy;
       window.system = settings.system;
-      trySubmit();
+      if (!saveDataScanState(count, settings, {
+        initialSystem: activeState.initialSystem,
+        startedAt: activeState.startedAt,
+        initialPending: false
+      })) {
+        dataSwitch.input.checked = false;
+        dataSwitch.sync();
+        stopDataScan(false);
+        return;
+      }
+      systemInput.focus();
+      systemInput.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Enter",
+        code: "Enter",
+        bubbles: true
+      }));
+      systemInput.dispatchEvent(new KeyboardEvent("keypress", {
+        key: "Enter",
+        code: "Enter",
+        bubbles: true
+      }));
+      systemInput.dispatchEvent(new KeyboardEvent("keyup", {
+        key: "Enter",
+        code: "Enter",
+        bubbles: true
+      }));
+      return;
     }
+
+    const nextSystem = settings.system >= 499 ? 1 : settings.system + 1;
+    if (nextSystem === activeState.initialSystem) {
+      dataSwitch.input.checked = false;
+      dataSwitch.sync();
+      const completedStateSaved = saveDataScanState(count, {
+        ...settings,
+        system: nextSystem
+      }, {
+        active: false,
+        initialSystem: activeState.initialSystem,
+        startedAt: activeState.startedAt,
+        initialPending: false
+      });
+      stopDataScan(!completedStateSaved);
+      return;
+    }
+
+    const nextSystemLink = document.querySelector(".galaxy_icons.next.ipiHintable");
+    if (!nextSystemLink) {
+      console.error("Lien du système suivant introuvable.");
+      showNotification("Impossible de continuer DATA : lien du système suivant introuvable.", "error", "DATA");
+      dataSwitch.input.checked = false;
+      dataSwitch.sync();
+      stopDataScan();
+      return;
+    }
+
+    dataSystemInput.value = String(nextSystem);
+    if (!saveDataScanState(count, {
+      ...settings,
+      system: nextSystem
+    }, {
+      initialSystem: activeState.initialSystem,
+      startedAt: activeState.startedAt,
+      initialPending: false
+    })) {
+      dataSwitch.input.checked = false;
+      dataSwitch.sync();
+      stopDataScan(false);
+      return;
+    }
+    nextSystemLink.click();
   }
   window.ScanDataAndImport = ScanDataAndImport;
 
   async function waitForDataPageLoaded(runId) {
+    let idleSince = null;
     while (runId === dataScanRunId && dataSwitch.input.checked) {
       if (document.readyState === "complete" && pageRequestsPending === 0) {
-        return true;
+        if (idleSince === null) idleSince = Date.now();
+        if (Date.now() - idleSince >= 500) return true;
+      } else {
+        idleSince = null;
       }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
@@ -3099,21 +3136,28 @@ if (document.readyState === "loading") {
     const runId = dataScanRunId;
     dataScanRunner = true;
     try {
-      if (!(await waitForDataPageLoaded(runId)) || runId !== dataScanRunId) return;
+      while (runId === dataScanRunId && dataSwitch.input.checked) {
+        if (!(await waitForDataPageLoaded(runId)) || runId !== dataScanRunId) return;
 
-      const settings = getDataScanSettings();
-      const delay = settings.refresh + Math.floor(Math.random() * 501);
-      await new Promise(resolve => {
-        dataScanTimerResolve = resolve;
-        dataScanTimer = setTimeout(() => {
-          dataScanTimer = null;
-          dataScanTimerResolve = null;
-          resolve();
-        }, delay);
-      });
-      if (runId !== dataScanRunId || !dataSwitch.input.checked) return;
+        const state = readDataScanState();
+        if (!state || !state.active) return;
+        if (!state.initialPending) {
+          const delay = state.refresh + Math.floor(Math.random() * 501);
+          await new Promise(resolve => {
+            dataScanTimerResolve = resolve;
+            dataScanTimer = setTimeout(() => {
+              dataScanTimer = null;
+              dataScanTimerResolve = null;
+              resolve();
+            }, delay);
+          });
+          if (runId !== dataScanRunId || !dataSwitch.input.checked) return;
+        }
 
-      ScanDataAndImport(settings.galaxy, settings.system);
+        ScanDataAndImport(state.galaxy, state.system);
+        const nextState = readDataScanState();
+        if (!nextState || !nextState.active) return;
+      }
     } finally {
       dataScanRunner = false;
     }
@@ -3127,7 +3171,8 @@ if (document.readyState === "loading") {
     updateDataScanCounter(count);
     if (!saveDataScanState(count, settings, {
       initialSystem: settings.system,
-      startedAt
+      startedAt,
+      initialPending: true
     })) {
       dataSwitch.input.checked = false;
       dataSwitch.sync();
@@ -3135,24 +3180,18 @@ if (document.readyState === "loading") {
     }
 
     startDataScanElapsed(startedAt);
-    if (currentPage !== "galaxy") {
-      const galaxyLink = Array.from(document.querySelectorAll(
-        '#menuTable a.menubutton[href*="component=galaxy"]'
-      ))[0];
-      if (!galaxyLink) {
-        console.error("Lien Galaxie introuvable ; DATA n'a pas démarré.");
-        showNotification("Impossible de démarrer DATA : lien Galaxie introuvable.", "error", "DATA");
-        dataSwitch.input.checked = false;
-        dataSwitch.sync();
-        stopDataScan();
-        return;
-      }
-      galaxyLink.click();
+    const galaxyLink = Array.from(document.querySelectorAll(
+      '#menuTable a.menubutton[href*="component=galaxy"]'
+    ))[0];
+    if (!galaxyLink) {
+      console.error("Lien Galaxie introuvable ; DATA n'a pas démarré.");
+      showNotification("Impossible de démarrer DATA : lien Galaxie introuvable.", "error", "DATA");
+      dataSwitch.input.checked = false;
+      dataSwitch.sync();
+      stopDataScan();
       return;
     }
-
-    dataScanRunId++;
-    runDataScanStep();
+    galaxyLink.click();
   }
 
   function saveDataScanSettings() {
@@ -3164,7 +3203,8 @@ if (document.readyState === "loading") {
       const state = readDataScanState();
       saveDataScanState(state ? state.count : 0, settings, {
         initialSystem: state ? state.initialSystem : settings.system,
-        startedAt: state ? state.startedAt : Date.now()
+        startedAt: state ? state.startedAt : Date.now(),
+        initialPending: state ? state.initialPending : false
       });
     }
   }
