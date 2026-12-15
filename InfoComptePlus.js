@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.77";
-  const VERSION_DATE = "16/12/2026 00:33";
+  const VERSION = "1.0.79";
+  const VERSION_DATE = "16/12/2026 00:44";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -2057,6 +2057,8 @@ if (document.readyState === "loading") {
   const ACTIVITY_RESOURCE_SUMMARY_KEY = "apiMonitorActivityResourcesV1";
   const SLOTS_MONITOR_STORAGE_KEY = "apiMonitorSlotsEnabledV1";
   const DATA_SCAN_STORAGE_KEY = "apiMonitorDataScanStateV1";
+  const DATA_SCAN_GALAXY_STORAGE_PATH = "OGInfoCompte.DataScan.OGNumGalaxy";
+  const DATA_SCAN_SYSTEM_STORAGE_PATH = "OGInfoCompte.DataScan.OGNumSystem";
   const ACTIVITY_MIN_DELAY_STORAGE_KEY = "OGInfoCompte.MonitorApi.ActivityMinDelay";
   const DEFAULT_ACTIVITY_MIN_DELAY = 200;
   const MAX_ACTIVITY_MIN_DELAY = 2147483147;
@@ -2840,6 +2842,20 @@ if (document.readyState === "loading") {
     font: "9px Arial, sans-serif"
   });
 
+  try {
+    const savedGalaxy = Number(window.OGInfoCompteStorage.get(DATA_SCAN_GALAXY_STORAGE_PATH));
+    const savedSystem = Number(window.OGInfoCompteStorage.get(DATA_SCAN_SYSTEM_STORAGE_PATH));
+    if (Number.isInteger(savedGalaxy) && savedGalaxy >= 1 && savedGalaxy <= 9) {
+      dataGalaxySelect.value = String(savedGalaxy);
+    }
+    if (Number.isInteger(savedSystem) && savedSystem >= 1 && savedSystem <= 499) {
+      dataSystemInput.value = String(savedSystem);
+    }
+  } catch (error) {
+    console.error("Impossible de restaurer les coordonnées DATA mémorisées.", error);
+    showNotification("Impossible de restaurer les coordonnées DATA mémorisées.", "error", "DATA");
+  }
+
   dataControlsRow.append(
     dataScanCounter,
     dataTimeRefreshInput,
@@ -2848,7 +2864,7 @@ if (document.readyState === "loading") {
   );
 
   const dataElapsedLabel = document.createElement("div");
-  dataElapsedLabel.textContent = "Attente aléatoire : 0 ms | Temps total : 00:00:00.000";
+  dataElapsedLabel.textContent = "Temps total : 00:00:00.000 (0 ms)";
   Object.assign(dataElapsedLabel.style, {
     marginBottom: "2px",
     color: "#d9e4f7",
@@ -2883,6 +2899,18 @@ if (document.readyState === "loading") {
     );
   }
 
+  function saveDataScanCoordinates(settings) {
+    try {
+      window.OGInfoCompteStorage.set(DATA_SCAN_GALAXY_STORAGE_PATH, settings.galaxy);
+      window.OGInfoCompteStorage.set(DATA_SCAN_SYSTEM_STORAGE_PATH, settings.system);
+      return true;
+    } catch (error) {
+      console.error("Impossible de mémoriser les coordonnées DATA.", error);
+      showNotification("Impossible de mémoriser les coordonnées DATA.", "error", "DATA");
+      return false;
+    }
+  }
+
   function updateDataScanCounter(count) {
     dataScanCounter.textContent = String(count);
   }
@@ -2901,8 +2929,8 @@ if (document.readyState === "loading") {
   function updateDataScanElapsed() {
     if (dataScanStartedAt === null) return;
     dataElapsedLabel.textContent =
-      `Attente aléatoire : ${dataScanWaitMs} ms | `
-      + `Temps total : ${formatDataScanElapsed(Date.now() - dataScanStartedAt)}`;
+      `Temps total : ${formatDataScanElapsed(Date.now() - dataScanStartedAt)} `
+      + `(${dataScanWaitMs} ms)`;
   }
 
   function startDataScanElapsed(startedAt) {
@@ -3171,6 +3199,11 @@ if (document.readyState === "loading") {
 
   function startDataScan() {
     const settings = getDataScanSettings();
+    if (!saveDataScanCoordinates(settings)) {
+      dataSwitch.input.checked = false;
+      dataSwitch.sync();
+      return;
+    }
     const state = readDataScanState();
     const count = state ? state.count : 0;
     const startedAt = Date.now();
@@ -3205,6 +3238,7 @@ if (document.readyState === "loading") {
     dataGalaxySelect.value = String(settings.galaxy);
     dataSystemInput.value = String(settings.system);
     dataTimeRefreshInput.value = String(settings.refresh);
+    saveDataScanCoordinates(settings);
     if (dataSwitch.input.checked) {
       const state = readDataScanState();
       saveDataScanState(state ? state.count : 0, settings, {
