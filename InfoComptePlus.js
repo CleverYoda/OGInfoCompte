@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.70";
-  const VERSION_DATE = "13/12/2026 02:38";
+  const VERSION = "1.0.71";
+  const VERSION_DATE = "15/12/2026 23:40";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -2056,9 +2056,12 @@ if (document.readyState === "loading") {
   const ACTIVITY_STORAGE_KEY = "apiMonitorActivityStateV2";
   const ACTIVITY_RESOURCE_SUMMARY_KEY = "apiMonitorActivityResourcesV1";
   const SLOTS_MONITOR_STORAGE_KEY = "apiMonitorSlotsEnabledV1";
+  const DATA_SCAN_STORAGE_KEY = "apiMonitorDataScanStateV1";
   const ACTIVITY_MIN_DELAY_STORAGE_KEY = "OGInfoCompte.MonitorApi.ActivityMinDelay";
   const DEFAULT_ACTIVITY_MIN_DELAY = 200;
   const MAX_ACTIVITY_MIN_DELAY = 2147483147;
+  const DEFAULT_DATA_REFRESH = 200;
+  const MAX_DATA_REFRESH = 2147483147;
   const IDLE_DELAY = 2000;
   const FLEET_REFRESH_INTERVAL = 5793;
 
@@ -2108,6 +2111,10 @@ if (document.readyState === "loading") {
   let slotsRefreshInterval = null;
   let slotsRefreshIndicatorTimer = null;
   let slotCapacityWarningShown = false;
+  let dataScanRunId = 0;
+  let dataScanTimer = null;
+  let dataScanTimerResolve = null;
+  let dataScanRunner = false;
   let messageHolderForReports = null;
   let spyReportViewElement = null;
   let spyMessagesOriginalStyles = null;
@@ -2760,6 +2767,291 @@ if (document.readyState === "loading") {
   dataSwitch.label.append(document.createTextNode("DATA"));
   dataRow.appendChild(dataSwitch.label);
 
+  const dataControlsRow = document.createElement("div");
+  Object.assign(dataControlsRow.style, {
+    display: "grid",
+    gridTemplateColumns: "20px 44px 30px 44px",
+    alignItems: "center",
+    gap: "3px",
+    marginBottom: "2px"
+  });
+
+  const dataScanCounter = document.createElement("span");
+  dataScanCounter.textContent = "0";
+  dataScanCounter.title = "Nombre d'appels ScanDataAndImport";
+  Object.assign(dataScanCounter.style, {
+    minWidth: "20px",
+    color: "#ff0",
+    font: "bold 10px monospace",
+    textAlign: "right",
+    fontVariantNumeric: "tabular-nums"
+  });
+
+  const dataTimeRefreshInput = document.createElement("input");
+  dataTimeRefreshInput.type = "number";
+  dataTimeRefreshInput.name = "DataTimeRefresh";
+  dataTimeRefreshInput.min = "0";
+  dataTimeRefreshInput.max = String(MAX_DATA_REFRESH);
+  dataTimeRefreshInput.step = "1";
+  dataTimeRefreshInput.value = String(DEFAULT_DATA_REFRESH);
+  dataTimeRefreshInput.setAttribute("aria-label", "DataTimeRefresh en millisecondes");
+  dataTimeRefreshInput.title = "DataTimeRefresh (ms)";
+  Object.assign(dataTimeRefreshInput.style, {
+    width: "44px",
+    boxSizing: "border-box",
+    padding: "1px 2px",
+    font: "9px Arial, sans-serif"
+  });
+
+  const dataGalaxySelect = document.createElement("select");
+  dataGalaxySelect.name = "G";
+  dataGalaxySelect.setAttribute("aria-label", "Galaxie G");
+  dataGalaxySelect.title = "Galaxie G";
+  Object.assign(dataGalaxySelect.style, {
+    width: "30px",
+    boxSizing: "border-box",
+    padding: "1px",
+    font: "9px Arial, sans-serif"
+  });
+  for (let galaxy = 1; galaxy <= 9; galaxy++) {
+    const option = document.createElement("option");
+    option.value = String(galaxy);
+    option.textContent = String(galaxy);
+    dataGalaxySelect.appendChild(option);
+  }
+  dataGalaxySelect.value = "1";
+
+  const dataSystemInput = document.createElement("input");
+  dataSystemInput.type = "number";
+  dataSystemInput.name = "S";
+  dataSystemInput.min = "1";
+  dataSystemInput.max = "499";
+  dataSystemInput.step = "1";
+  dataSystemInput.value = "1";
+  dataSystemInput.setAttribute("aria-label", "Système S");
+  dataSystemInput.title = "Système S";
+  Object.assign(dataSystemInput.style, {
+    width: "44px",
+    boxSizing: "border-box",
+    padding: "1px 2px",
+    font: "9px Arial, sans-serif"
+  });
+
+  dataControlsRow.append(
+    dataScanCounter,
+    dataTimeRefreshInput,
+    dataGalaxySelect,
+    dataSystemInput
+  );
+
+  function normalizeDataScanSettings(galaxy, system, refresh) {
+    const parsedGalaxy = Number(galaxy);
+    const parsedSystem = Number(system);
+    const parsedRefresh = Number(refresh);
+    return {
+      galaxy: Number.isInteger(parsedGalaxy) && parsedGalaxy >= 1 && parsedGalaxy <= 9
+        ? parsedGalaxy
+        : 1,
+      system: Number.isInteger(parsedSystem) && parsedSystem >= 1 && parsedSystem <= 499
+        ? parsedSystem
+        : 1,
+      refresh: Number.isSafeInteger(parsedRefresh)
+        && parsedRefresh >= 0
+        && parsedRefresh <= MAX_DATA_REFRESH
+        ? parsedRefresh
+        : DEFAULT_DATA_REFRESH
+    };
+  }
+
+  function getDataScanSettings() {
+    return normalizeDataScanSettings(
+      dataGalaxySelect.value,
+      dataSystemInput.value,
+      dataTimeRefreshInput.value
+    );
+  }
+
+  function updateDataScanCounter(count) {
+    dataScanCounter.textContent = String(count);
+  }
+
+  function readDataScanState() {
+    let serializedState;
+    try {
+      serializedState = sessionStorage.getItem(DATA_SCAN_STORAGE_KEY);
+    } catch (error) {
+      console.error("Impossible de lire l'état du scanner DATA.", error);
+      showNotification("Impossible de lire l'état du scanner DATA.", "error", "DATA");
+      return null;
+    }
+    if (!serializedState) return null;
+
+    try {
+      const state = JSON.parse(serializedState);
+      if (!state
+          || state.active !== true
+          || !Number.isSafeInteger(state.count)
+          || state.count < 0
+          || !Number.isInteger(state.galaxy)
+          || state.galaxy < 1
+          || state.galaxy > 9
+          || !Number.isInteger(state.system)
+          || state.system < 1
+          || state.system > 499
+          || !Number.isSafeInteger(state.refresh)
+          || state.refresh < 0
+          || state.refresh > MAX_DATA_REFRESH) {
+        throw new Error("État du scanner DATA invalide.");
+      }
+      return state;
+    } catch (error) {
+      console.error("Impossible de lire l'état du scanner DATA.", error);
+      showNotification("L'état du scanner DATA est invalide et a été réinitialisé.", "error", "DATA");
+      try {
+        sessionStorage.removeItem(DATA_SCAN_STORAGE_KEY);
+      } catch (storageError) {
+        console.error("Impossible de supprimer l'état invalide du scanner DATA.", storageError);
+      }
+      return null;
+    }
+  }
+
+  function saveDataScanState(count, settings) {
+    try {
+      sessionStorage.setItem(DATA_SCAN_STORAGE_KEY, JSON.stringify({
+        active: true,
+        count,
+        galaxy: settings.galaxy,
+        system: settings.system,
+        refresh: settings.refresh
+      }));
+      return true;
+    } catch (error) {
+      console.error("Impossible d'enregistrer l'état du scanner DATA.", error);
+      showNotification("Impossible d'enregistrer l'état du scanner DATA.", "error", "DATA");
+      return false;
+    }
+  }
+
+  function stopDataScan(persist = true) {
+    dataScanRunId++;
+    if (dataScanTimer !== null) {
+      clearTimeout(dataScanTimer);
+      dataScanTimer = null;
+      if (dataScanTimerResolve) {
+        dataScanTimerResolve();
+        dataScanTimerResolve = null;
+      }
+    }
+    if (persist) {
+      try {
+        sessionStorage.removeItem(DATA_SCAN_STORAGE_KEY);
+      } catch (error) {
+        console.error("Impossible de supprimer l'état du scanner DATA.", error);
+        showNotification("Impossible de supprimer l'état du scanner DATA.", "error", "DATA");
+      }
+    }
+  }
+
+  function ScanDataAndImport(G = 1, S = 1) {
+    const settings = normalizeDataScanSettings(
+      G,
+      S,
+      dataTimeRefreshInput.value
+    );
+    const state = readDataScanState();
+    const count = (state ? state.count : 0) + 1;
+    updateDataScanCounter(count);
+
+    if (dataSwitch.input.checked && !saveDataScanState(count, settings)) {
+      dataSwitch.input.checked = false;
+      dataSwitch.sync();
+      stopDataScan(false);
+      return;
+    }
+
+    const url = new URL("/game/index.php", window.location.origin);
+    url.searchParams.set("page", "ingame");
+    url.searchParams.set("component", "galaxy");
+    url.searchParams.set("galaxy", String(settings.galaxy));
+    url.searchParams.set("system", String(settings.system));
+    window.location.href = url.toString();
+  }
+  window.ScanDataAndImport = ScanDataAndImport;
+
+  async function waitForDataPageLoaded(runId) {
+    while (runId === dataScanRunId && dataSwitch.input.checked) {
+      if (document.readyState === "complete" && pageRequestsPending === 0) {
+        return true;
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return false;
+  }
+
+  async function runDataScanStep() {
+    if (dataScanRunner || !dataSwitch.input.checked) return;
+
+    const runId = dataScanRunId;
+    dataScanRunner = true;
+    try {
+      if (!(await waitForDataPageLoaded(runId)) || runId !== dataScanRunId) return;
+
+      const settings = getDataScanSettings();
+      const delay = settings.refresh + Math.floor(Math.random() * 501);
+      await new Promise(resolve => {
+        dataScanTimerResolve = resolve;
+        dataScanTimer = setTimeout(() => {
+          dataScanTimer = null;
+          dataScanTimerResolve = null;
+          resolve();
+        }, delay);
+      });
+      if (runId !== dataScanRunId || !dataSwitch.input.checked) return;
+
+      ScanDataAndImport(settings.galaxy, settings.system);
+    } finally {
+      dataScanRunner = false;
+    }
+  }
+
+  function startDataScan() {
+    const settings = getDataScanSettings();
+    const state = readDataScanState();
+    const count = state ? state.count : 0;
+    updateDataScanCounter(count);
+    if (!saveDataScanState(count, settings)) {
+      dataSwitch.input.checked = false;
+      dataSwitch.sync();
+      return;
+    }
+
+    dataScanRunId++;
+    runDataScanStep();
+  }
+
+  function saveDataScanSettings() {
+    const settings = getDataScanSettings();
+    dataGalaxySelect.value = String(settings.galaxy);
+    dataSystemInput.value = String(settings.system);
+    dataTimeRefreshInput.value = String(settings.refresh);
+    if (dataSwitch.input.checked) {
+      const state = readDataScanState();
+      saveDataScanState(state ? state.count : 0, settings);
+    }
+  }
+
+  dataTimeRefreshInput.addEventListener("change", saveDataScanSettings);
+  dataGalaxySelect.addEventListener("change", saveDataScanSettings);
+  dataSystemInput.addEventListener("change", saveDataScanSettings);
+  dataSwitch.input.addEventListener("change", () => {
+    if (dataSwitch.input.checked) {
+      startDataScan();
+    } else {
+      stopDataScan();
+    }
+  });
+
   function createPanelSeparator() {
     const separator = document.createElement("div");
     Object.assign(separator.style, {
@@ -2880,6 +3172,7 @@ if (document.readyState === "loading") {
     localStorageRow,
     dataSeparator,
     dataRow,
+    dataControlsRow,
     htmlSeparator,
     pageSourceLink,
     fleetSeparator,
@@ -4208,6 +4501,17 @@ if (document.readyState === "loading") {
   const savedActivityResourceSummary = loadActivityResourceSummary();
   renderActivityResourceSummary(savedActivityResourceSummary);
   renderActivityCompletionSummary(savedActivityResourceSummary);
+
+  const savedDataScanState = readDataScanState();
+  if (savedDataScanState) {
+    dataTimeRefreshInput.value = String(savedDataScanState.refresh);
+    dataGalaxySelect.value = String(savedDataScanState.galaxy);
+    dataSystemInput.value = String(savedDataScanState.system);
+    updateDataScanCounter(savedDataScanState.count);
+    dataSwitch.input.checked = true;
+    dataSwitch.sync();
+    runDataScanStep();
+  }
 
   function collectActivityTargetResources(state, target) {
     const summary = loadActivityResourceSummary();
