@@ -2115,6 +2115,8 @@ if (document.readyState === "loading") {
   let dataScanTimer = null;
   let dataScanTimerResolve = null;
   let dataScanRunner = false;
+  let dataScanStartedAt = null;
+  let dataScanElapsedInterval = null;
   let messageHolderForReports = null;
   let spyReportViewElement = null;
   let spyMessagesOriginalStyles = null;
@@ -2844,6 +2846,15 @@ if (document.readyState === "loading") {
     dataSystemInput
   );
 
+  const dataElapsedLabel = document.createElement("div");
+  dataElapsedLabel.textContent = "Temps : 00:00:00.000";
+  Object.assign(dataElapsedLabel.style, {
+    marginBottom: "2px",
+    color: "#d9e4f7",
+    font: "9px monospace",
+    fontVariantNumeric: "tabular-nums"
+  });
+
   function normalizeDataScanSettings(galaxy, system, refresh) {
     const parsedGalaxy = Number(galaxy);
     const parsedSystem = Number(system);
@@ -2875,6 +2886,40 @@ if (document.readyState === "loading") {
     dataScanCounter.textContent = String(count);
   }
 
+  function formatDataScanElapsed(elapsedMs) {
+    const totalMilliseconds = Math.max(0, elapsedMs);
+    const hours = Math.floor(totalMilliseconds / 3600000);
+    const minutes = Math.floor((totalMilliseconds % 3600000) / 60000);
+    const seconds = Math.floor((totalMilliseconds % 60000) / 1000);
+    const milliseconds = totalMilliseconds % 1000;
+    return [hours, minutes, seconds]
+      .map(value => String(value).padStart(2, "0"))
+      .join(":") + `.${String(milliseconds).padStart(3, "0")}`;
+  }
+
+  function updateDataScanElapsed() {
+    if (dataScanStartedAt === null) return;
+    dataElapsedLabel.textContent =
+      `Temps : ${formatDataScanElapsed(Date.now() - dataScanStartedAt)}`;
+  }
+
+  function startDataScanElapsed(startedAt) {
+    dataScanStartedAt = startedAt;
+    updateDataScanElapsed();
+    if (dataScanElapsedInterval !== null) {
+      clearInterval(dataScanElapsedInterval);
+    }
+    dataScanElapsedInterval = setInterval(updateDataScanElapsed, 100);
+  }
+
+  function stopDataScanElapsed() {
+    updateDataScanElapsed();
+    if (dataScanElapsedInterval !== null) {
+      clearInterval(dataScanElapsedInterval);
+      dataScanElapsedInterval = null;
+    }
+  }
+
   function readDataScanState() {
     let serializedState;
     try {
@@ -2889,7 +2934,7 @@ if (document.readyState === "loading") {
     try {
       const state = JSON.parse(serializedState);
       if (!state
-          || state.active !== true
+          || typeof state.active !== "boolean"
           || !Number.isSafeInteger(state.count)
           || state.count < 0
           || !Number.isInteger(state.galaxy)
@@ -2900,7 +2945,12 @@ if (document.readyState === "loading") {
           || state.system > 499
           || !Number.isSafeInteger(state.refresh)
           || state.refresh < 0
-          || state.refresh > MAX_DATA_REFRESH) {
+          || state.refresh > MAX_DATA_REFRESH
+          || !Number.isInteger(state.initialSystem)
+          || state.initialSystem < 1
+          || state.initialSystem > 499
+          || !Number.isSafeInteger(state.startedAt)
+          || state.startedAt < 0) {
         throw new Error("État du scanner DATA invalide.");
       }
       return state;
@@ -2916,14 +2966,16 @@ if (document.readyState === "loading") {
     }
   }
 
-  function saveDataScanState(count, settings) {
+  function saveDataScanState(count, settings, options = {}) {
     try {
       sessionStorage.setItem(DATA_SCAN_STORAGE_KEY, JSON.stringify({
-        active: true,
+        active: options.active !== false,
         count,
         galaxy: settings.galaxy,
         system: settings.system,
-        refresh: settings.refresh
+        refresh: settings.refresh,
+        initialSystem: options.initialSystem ?? settings.system,
+        startedAt: options.startedAt ?? Date.now()
       }));
       return true;
     } catch (error) {
@@ -2951,6 +3003,7 @@ if (document.readyState === "loading") {
         showNotification("Impossible de supprimer l'état du scanner DATA.", "error", "DATA");
       }
     }
+    stopDataScanElapsed();
   }
 
   function ScanDataAndImport(G = 1, S = 1) {
@@ -2961,13 +3014,39 @@ if (document.readyState === "loading") {
     );
     const state = readDataScanState();
     const count = (state ? state.count : 0) + 1;
+    const nextSystem = settings.system >= 499 ? 1 : settings.system + 1;
+    const cycleCompleted = Boolean(state
+      && state.active
+      && nextSystem === state.initialSystem);
     updateDataScanCounter(count);
+    dataSystemInput.value = String(nextSystem);
 
-    if (dataSwitch.input.checked && !saveDataScanState(count, settings)) {
+    if (dataSwitch.input.checked && !saveDataScanState(count, {
+      ...settings,
+      system: nextSystem
+    }, {
+      initialSystem: state ? state.initialSystem : settings.system,
+      startedAt: state ? state.startedAt : Date.now()
+    })) {
       dataSwitch.input.checked = false;
       dataSwitch.sync();
       stopDataScan(false);
       return;
+    }
+
+    if (cycleCompleted) {
+      dataSwitch.input.checked = false;
+      dataSwitch.sync();
+      const completedStateSaved = saveDataScanState(count, {
+        ...settings,
+        system: nextSystem
+      }, {
+        active: false,
+        initialSystem: state.initialSystem,
+        startedAt: state.startedAt
+      });
+      stopDataScan(!completedStateSaved);
+      stopDataScanElapsed();
     }
 
     const url = new URL("/game/index.php", window.location.origin);
@@ -3019,13 +3098,18 @@ if (document.readyState === "loading") {
     const settings = getDataScanSettings();
     const state = readDataScanState();
     const count = state ? state.count : 0;
+    const startedAt = Date.now();
     updateDataScanCounter(count);
-    if (!saveDataScanState(count, settings)) {
+    if (!saveDataScanState(count, settings, {
+      initialSystem: settings.system,
+      startedAt
+    })) {
       dataSwitch.input.checked = false;
       dataSwitch.sync();
       return;
     }
 
+    startDataScanElapsed(startedAt);
     dataScanRunId++;
     runDataScanStep();
   }
@@ -3037,7 +3121,10 @@ if (document.readyState === "loading") {
     dataTimeRefreshInput.value = String(settings.refresh);
     if (dataSwitch.input.checked) {
       const state = readDataScanState();
-      saveDataScanState(state ? state.count : 0, settings);
+      saveDataScanState(state ? state.count : 0, settings, {
+        initialSystem: state ? state.initialSystem : settings.system,
+        startedAt: state ? state.startedAt : Date.now()
+      });
     }
   }
 
@@ -3173,6 +3260,7 @@ if (document.readyState === "loading") {
     dataSeparator,
     dataRow,
     dataControlsRow,
+    dataElapsedLabel,
     htmlSeparator,
     pageSourceLink,
     fleetSeparator,
@@ -4508,9 +4596,14 @@ if (document.readyState === "loading") {
     dataGalaxySelect.value = String(savedDataScanState.galaxy);
     dataSystemInput.value = String(savedDataScanState.system);
     updateDataScanCounter(savedDataScanState.count);
-    dataSwitch.input.checked = true;
-    dataSwitch.sync();
-    runDataScanStep();
+    dataScanStartedAt = savedDataScanState.startedAt;
+    updateDataScanElapsed();
+    if (savedDataScanState.active) {
+      dataSwitch.input.checked = true;
+      dataSwitch.sync();
+      startDataScanElapsed(savedDataScanState.startedAt);
+      runDataScanStep();
+    }
   }
 
   function collectActivityTargetResources(state, target) {
