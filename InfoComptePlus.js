@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.71";
-  const VERSION_DATE = "15/12/2026 23:40";
+  const VERSION = "1.0.72";
+  const VERSION_DATE = "15/12/2026 23:55";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -3049,12 +3049,20 @@ if (document.readyState === "loading") {
       stopDataScanElapsed();
     }
 
-    const url = new URL("/game/index.php", window.location.origin);
-    url.searchParams.set("page", "ingame");
-    url.searchParams.set("component", "galaxy");
-    url.searchParams.set("galaxy", String(settings.galaxy));
-    url.searchParams.set("system", String(settings.system));
-    window.location.href = url.toString();
+    const galaxyInput = document.getElementById("galaxy_input");
+    const systemInput = document.getElementById("system_input");
+    if (!galaxyInput || !systemInput || typeof submitOnKey !== "function") {
+      console.error("Contrôles galaxie/système ou submitOnKey introuvables.");
+      showNotification("Impossible de lancer DATA : page Galaxie introuvable.", "error", "DATA");
+      dataSwitch.input.checked = false;
+      dataSwitch.sync();
+      stopDataScan();
+      return;
+    }
+
+    galaxyInput.value = String(settings.galaxy);
+    systemInput.value = String(settings.system - 1);
+    submitOnKey("ArrowRight");
   }
   window.ScanDataAndImport = ScanDataAndImport;
 
@@ -3110,6 +3118,22 @@ if (document.readyState === "loading") {
     }
 
     startDataScanElapsed(startedAt);
+    if (currentPage !== "galaxy") {
+      const galaxyLink = Array.from(document.querySelectorAll(
+        '#menuTable a.menubutton[href*="component=galaxy"]'
+      ))[0];
+      if (!galaxyLink) {
+        console.error("Lien Galaxie introuvable ; DATA n'a pas démarré.");
+        showNotification("Impossible de démarrer DATA : lien Galaxie introuvable.", "error", "DATA");
+        dataSwitch.input.checked = false;
+        dataSwitch.sync();
+        stopDataScan();
+        return;
+      }
+      galaxyLink.click();
+      return;
+    }
+
     dataScanRunId++;
     runDataScanStep();
   }
