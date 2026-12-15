@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.75";
-  const VERSION_DATE = "16/12/2026 00:22";
+  const VERSION = "1.0.76";
+  const VERSION_DATE = "16/12/2026 00:26";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -3039,6 +3039,7 @@ if (document.readyState === "loading") {
 
     if (activeState.initialPending) {
       const initialSettings = getDataScanSettings();
+      systemInput.focus();
       galaxyInput.value = String(initialSettings.galaxy);
       systemInput.value = String(initialSettings.system);
       window.galaxy = initialSettings.galaxy;
@@ -3053,7 +3054,6 @@ if (document.readyState === "loading") {
         stopDataScan(false);
         return;
       }
-      systemInput.focus();
       systemInput.dispatchEvent(new KeyboardEvent("keydown", {
         key: "Enter",
         code: "Enter",
