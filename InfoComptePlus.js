@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.72";
-  const VERSION_DATE = "15/12/2026 23:55";
+  const VERSION = "1.0.73";
+  const VERSION_DATE = "16/12/2026 00:02";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -3062,7 +3062,24 @@ if (document.readyState === "loading") {
 
     galaxyInput.value = String(settings.galaxy);
     systemInput.value = String(settings.system - 1);
-    submitOnKey("ArrowRight");
+    window.galaxy = settings.galaxy;
+    window.system = settings.system - 1;
+    galaxyInput.dispatchEvent(new Event("input", { bubbles: true }));
+    systemInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+    try {
+      submitOnKey("ArrowRight");
+    } catch (error) {
+      console.error("submitOnKey a échoué ; utilisation de trySubmit.", error);
+      if (typeof trySubmit !== "function") {
+        throw error;
+      }
+      galaxyInput.value = String(settings.galaxy);
+      systemInput.value = String(settings.system);
+      window.galaxy = settings.galaxy;
+      window.system = settings.system;
+      trySubmit();
+    }
   }
   window.ScanDataAndImport = ScanDataAndImport;
 
