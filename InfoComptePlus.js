@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.79";
-  const VERSION_DATE = "16/12/2026 00:44";
+  const VERSION = "1.0.80";
+  const VERSION_DATE = "16/12/2026 01:00";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -2775,7 +2775,7 @@ if (document.readyState === "loading") {
   const dataControlsRow = document.createElement("div");
   Object.assign(dataControlsRow.style, {
     display: "grid",
-    gridTemplateColumns: "20px 44px 30px 44px",
+    gridTemplateColumns: "24px minmax(0, 1fr) 28px minmax(0, 1fr)",
     alignItems: "center",
     gap: "3px",
     marginBottom: "2px"
@@ -2785,11 +2785,19 @@ if (document.readyState === "loading") {
   dataScanCounter.textContent = "0";
   dataScanCounter.title = "Nombre d'appels ScanDataAndImport";
   Object.assign(dataScanCounter.style, {
-    minWidth: "20px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    boxSizing: "border-box",
+    width: "24px",
+    height: "20px",
     color: "#ff0",
     font: "bold 10px monospace",
-    textAlign: "right",
-    fontVariantNumeric: "tabular-nums"
+    textAlign: "center",
+    fontVariantNumeric: "tabular-nums",
+    border: "1px solid #75879a",
+    borderRadius: "3px",
+    background: "#202a36"
   });
 
   const dataTimeRefreshInput = document.createElement("input");
@@ -2842,6 +2850,21 @@ if (document.readyState === "loading") {
     font: "9px Arial, sans-serif"
   });
 
+  [dataTimeRefreshInput, dataGalaxySelect, dataSystemInput].forEach(input => {
+    Object.assign(input.style, {
+      boxSizing: "border-box",
+      width: "100%",
+      minWidth: "0",
+      height: "20px",
+      padding: "1px 3px",
+      border: "1px solid #75879a",
+      borderRadius: "3px",
+      background: "#202a36",
+      color: "#fff",
+      font: "9px Arial, sans-serif"
+    });
+  });
+
   try {
     const savedGalaxy = Number(window.OGInfoCompteStorage.get(DATA_SCAN_GALAXY_STORAGE_PATH));
     const savedSystem = Number(window.OGInfoCompteStorage.get(DATA_SCAN_SYSTEM_STORAGE_PATH));
@@ -2864,7 +2887,17 @@ if (document.readyState === "loading") {
   );
 
   const dataElapsedLabel = document.createElement("div");
-  dataElapsedLabel.textContent = "Temps total : 00:00:00.000 (0 ms)";
+  const dataElapsedTimeValue = document.createElement("span");
+  dataElapsedTimeValue.textContent = "00:00:00.000";
+  const dataElapsedWaitValue = document.createElement("span");
+  dataElapsedWaitValue.textContent = "0 ms";
+  dataElapsedWaitValue.style.color = "#ff0";
+  dataElapsedLabel.append(
+    dataElapsedTimeValue,
+    document.createTextNode(" ("),
+    dataElapsedWaitValue,
+    document.createTextNode(")")
+  );
   Object.assign(dataElapsedLabel.style, {
     marginBottom: "2px",
     color: "#d9e4f7",
@@ -2928,9 +2961,9 @@ if (document.readyState === "loading") {
 
   function updateDataScanElapsed() {
     if (dataScanStartedAt === null) return;
-    dataElapsedLabel.textContent =
-      `Temps total : ${formatDataScanElapsed(Date.now() - dataScanStartedAt)} `
-      + `(${dataScanWaitMs} ms)`;
+    dataElapsedTimeValue.textContent =
+      formatDataScanElapsed(Date.now() - dataScanStartedAt);
+    dataElapsedWaitValue.textContent = `${dataScanWaitMs} ms`;
   }
 
   function startDataScanElapsed(startedAt) {
