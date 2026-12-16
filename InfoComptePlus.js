@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.81";
-  const VERSION_DATE = "16/12/2026 01:04";
+  const VERSION = "1.0.82";
+  const VERSION_DATE = "16/12/2026 01:17";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -2151,14 +2151,14 @@ if (document.readyState === "loading") {
     borderRadius: "6px",
     border: "1px solid rgba(154, 180, 225, .55)",
     font: "12px Arial, sans-serif",
-    width: "150px",
+    width: "180px",
     maxWidth: "95vw",
     maxHeight: "85vh",
     overflowY: "auto",
     boxShadow: "0 2px 12px rgba(67,95,146,.65)"
   });
-  panel.style.setProperty("width", "150px", "important");
-  panel.style.setProperty("min-width", "150px", "important");
+  panel.style.setProperty("width", "180px", "important");
+  panel.style.setProperty("min-width", "180px", "important");
 
   // En-tête : activation + statut API
   const header = document.createElement("div");
@@ -2775,7 +2775,7 @@ if (document.readyState === "loading") {
   const dataControlsRow = document.createElement("div");
   Object.assign(dataControlsRow.style, {
     display: "grid",
-    gridTemplateColumns: "24px minmax(0, 1fr) 28px minmax(0, 1fr)",
+    gridTemplateColumns: "24px minmax(0, 1fr) 34px minmax(0, 1fr)",
     alignItems: "center",
     gap: "3px",
     marginBottom: "2px"
@@ -2854,7 +2854,7 @@ if (document.readyState === "loading") {
       width: "100%",
       minWidth: "0",
       height: "20px",
-      padding: "1px 3px",
+      padding: "1px 1px",
       border: "1px solid #75879a",
       borderRadius: "3px",
       background: "#202a36",
@@ -2862,6 +2862,11 @@ if (document.readyState === "loading") {
       font: "8px monospace",
       textAlign: "center"
     });
+  });
+  Object.assign(dataGalaxySelect.style, {
+    padding: "0 1px",
+    font: "9px Arial, sans-serif",
+    textAlign: "left"
   });
 
   try {
