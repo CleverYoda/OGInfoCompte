@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.80";
-  const VERSION_DATE = "16/12/2026 01:00";
+  const VERSION = "1.0.81";
+  const VERSION_DATE = "16/12/2026 01:04";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -2801,11 +2801,10 @@ if (document.readyState === "loading") {
   });
 
   const dataTimeRefreshInput = document.createElement("input");
-  dataTimeRefreshInput.type = "number";
+  dataTimeRefreshInput.type = "text";
+  dataTimeRefreshInput.inputMode = "numeric";
+  dataTimeRefreshInput.pattern = "[0-9]*";
   dataTimeRefreshInput.name = "DataTimeRefresh";
-  dataTimeRefreshInput.min = "0";
-  dataTimeRefreshInput.max = String(MAX_DATA_REFRESH);
-  dataTimeRefreshInput.step = "1";
   dataTimeRefreshInput.value = String(DEFAULT_DATA_REFRESH);
   dataTimeRefreshInput.setAttribute("aria-label", "DataTimeRefresh en millisecondes");
   dataTimeRefreshInput.title = "DataTimeRefresh (ms)";
@@ -2835,11 +2834,10 @@ if (document.readyState === "loading") {
   dataGalaxySelect.value = "1";
 
   const dataSystemInput = document.createElement("input");
-  dataSystemInput.type = "number";
+  dataSystemInput.type = "text";
+  dataSystemInput.inputMode = "numeric";
+  dataSystemInput.pattern = "[0-9]*";
   dataSystemInput.name = "OGNumSystem";
-  dataSystemInput.min = "1";
-  dataSystemInput.max = "499";
-  dataSystemInput.step = "1";
   dataSystemInput.value = "1";
   dataSystemInput.setAttribute("aria-label", "Système S");
   dataSystemInput.title = "Système S";
@@ -2861,7 +2859,8 @@ if (document.readyState === "loading") {
       borderRadius: "3px",
       background: "#202a36",
       color: "#fff",
-      font: "9px Arial, sans-serif"
+      font: "8px monospace",
+      textAlign: "center"
     });
   });
 
