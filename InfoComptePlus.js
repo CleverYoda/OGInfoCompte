@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.83";
-  const VERSION_DATE = "16/12/2026 01:26";
+  const VERSION = "1.0.84";
+  const VERSION_DATE = "19/12/2026 19:26";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -2795,6 +2795,7 @@ if (document.readyState === "loading") {
     font: "bold 10px monospace",
     textAlign: "center",
     fontVariantNumeric: "tabular-nums",
+    fontSize: "12px",
     border: "1px solid #75879a",
     borderRadius: "3px",
     background: "#202a36"
@@ -2865,9 +2866,12 @@ if (document.readyState === "loading") {
   });
   Object.assign(dataGalaxySelect.style, {
     padding: "0 1px",
-    font: "9px Arial, sans-serif",
+    fontSize: "12px",
     textAlign: "left"
   });
+
+  dataTimeRefreshInput.style.fontSize = "12px";
+  dataSystemInput.style.fontSize = "12px";
 
   try {
     const savedGalaxy = Number(window.OGInfoCompteStorage.get(DATA_SCAN_GALAXY_STORAGE_PATH));
@@ -2905,7 +2909,7 @@ if (document.readyState === "loading") {
   Object.assign(dataElapsedLabel.style, {
     marginBottom: "2px",
     color: "#d9e4f7",
-    font: "9px monospace",
+    font: "11px monospace",
     fontVariantNumeric: "tabular-nums"
   });
 
