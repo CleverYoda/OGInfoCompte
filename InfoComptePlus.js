@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.84";
-  const VERSION_DATE = "19/12/2026 19:26";
+  const VERSION = "1.0.85";
+  const VERSION_DATE = "19/12/2026 22:21";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -506,6 +506,132 @@ function initializeInfoComptePlus() {
                                     }
 
   }
+
+  function ScanForIna(G = 1, S = 1) {
+    const ScanTime = new Date().toISOString();
+    const Targets = [];
+
+    document.querySelectorAll('.galaxyTable .galaxyRow.ctContentRow.inactive_filter:not(.vacation_filter)')
+      .forEach(row => {
+        const coords = row.querySelector('.htmlTooltip h1 span')?.innerText || '';
+        const planetName = row.querySelector('.cellPlanetName span')?.innerText || '';
+        const playerNameElement = row.querySelector('.cellPlayerName .playerName');
+        const playerName = playerNameElement && playerNameElement.childNodes[0]
+          ? playerNameElement.childNodes[0].nodeValue.trim()
+          : '';
+        const pAttack = Boolean(row.querySelector('.cellPlanet .microplanet div.fleetHostile'));
+        const pBanned = Boolean(row.querySelector('.cellPlayerName span.status_abbr_banned'));
+        if (!playerName || pAttack || pBanned) return;
+
+        const onclickAttr = row.querySelector('.cellPlanet a')?.getAttribute('onclick') || '';
+        const ranking = row.querySelector('.cellPlayerName .ogl-ranking')?.innerText.trim() || '';
+        const statusSpan = row.querySelector('.cellPlayerName pre span');
+        let status = '';
+        if (statusSpan) {
+          const statusText = statusSpan.innerText.trim();
+          const tooltip = statusSpan.getAttribute('data-tooltip-title') || '';
+          status = `${statusText} - ${tooltip}`.trim();
+        }
+
+        const planetImgDiv = row.querySelector('.cellPlanet .microplanet');
+        let planetImage = '';
+        if (planetImgDiv) {
+          const bgStyle = planetImgDiv.style.backgroundImage;
+          planetImage = bgStyle.replace(/^url\(["']?/, '').replace(/["']?\)$/, '');
+        }
+
+        Targets.push({
+          coords,
+          planetName,
+          planetImage,
+          playerName,
+          ranking,
+          onclickAttr,
+          status,
+          ScanTime,
+          category: ""
+        });
+      });
+
+    return { Targets };
+  }
+
+  function ScanAndPrepareIna(G = 1, S = 1) {
+    let d;
+    let maxFleetSlots = 0;
+    let maxExpeditionsSlots = 0;
+
+    d = window.OGInfoCompteStorage.getFleetSlotCapacities();
+    if (d != null) {
+      if (d.fleet != null) maxFleetSlots = d.fleet;
+      if (d.expedition != null) maxExpeditionsSlots = d.expedition;
+    }
+    if (maxFleetSlots == 0)
+      showNotification("maxFleetSlots not defined " + maxFleetSlots, "error", "MaxSlot");
+
+    let fleetList = 0;
+    if (document.querySelector("table#eventContent tbody tr.eventFleet") != null) {
+      if (document.querySelectorAll('table#eventContent tbody tr.eventFleet[data-return-flight="true"], table#eventContent tbody tr.eventFleet[data-mission-type="4"]') != null) {
+        fleetList = Array.from(document.querySelectorAll(
+          'table#eventContent tbody tr.eventFleet[data-return-flight="true"], table#eventContent tbody tr.eventFleet[data-mission-type="4"]'
+        ))
+          .filter(row => {
+            const spn = row.querySelector("td.countDown span");
+            return spn
+              && spn.textContent.trim().toLowerCase() != "done"
+              && spn.textContent.trim().toLowerCase() != "terminé";
+          })
+          .length;
+      }
+    }
+
+    const FleetSlots = maxFleetSlots - fleetList;
+    const { Targets } = ScanForIna(G, S);
+    if (Targets.length === 0) {
+      const nextGalaxyButton = document.querySelector(".galaxy_icons.next.ipiHintable");
+      if (nextGalaxyButton) {
+        nextGalaxyButton.click();
+      } else {
+        console.error("Bouton de passage à la galaxie suivante introuvable.");
+        showNotification("Impossible de passer à la galaxie suivante : bouton introuvable.", "error", "Galaxy");
+      }
+      return false;
+    }
+
+    let catchInaHTML = '<div class="CatchIna" style="display:flex;garp:5px;"><div class="CatchNbSlots" style="width:34px;height:34px;margin:4px;display:flex;justify-content:center;align-items:flex-end;position:relative;color: yellow;font-size: xx-large;"><span>' + FleetSlots + '</span></div>';
+    Targets.forEach(item => {
+      const onclickAttr = item.onclickAttr.replace(
+        /;return\s+false\s*;?$/,
+        `; this.closest('.CellIna').style.display='none'; return false;`
+      );
+      catchInaHTML += `
+        <div class="CellIna" style="margin:4px;">
+            <a href="javascript:void(0);" onclick="${onclickAttr}" title="${item.playerName} ${item.ranking} (${item.status})<br>${item.planetName}">
+                <div class="PlanetIna" style="width:34px;height:34px;display:flex;justify-content:center;align-items:flex-end;position:relative;background-image: url('${item.planetImage}'); background-size: contain;background-repeat:no-repeat;background-position:center;">
+                    <div class="CoordIna fleetHostile" style="font-size:8px;color:white; background:rgba(0,0,0,0.5);width:100%;text-align:center;position:absolute;bottom:0;left:0;"><span>${item.coords}</span></div>
+                </div>
+            </a>
+        </div>
+`;
+    });
+    catchInaHTML += '</div>';
+
+    if (document.querySelector("div#inhalt") != null) {
+      if (document.querySelector("div.CatchIna")) {
+        document.querySelector("div.CatchIna").remove();
+      }
+      const divcontainer = document.createElement("div");
+      divcontainer.innerHTML = catchInaHTML;
+      document.querySelector("div#galaxycomponent").insertBefore(
+        divcontainer,
+        document.querySelector("div#inhalt")
+      );
+    }
+    return true;
+  }
+
+  window.ScanForIna = ScanForIna;
+  window.ScanAndPrepareIna = ScanAndPrepareIna;
 
   const SPY_REPORT_STORAGE_PATH = "OGInfoCompte.DataComplement.SpyReports";
   let spyReportsVisible = false;
@@ -1844,113 +1970,12 @@ function initializeInfoComptePlus() {
                     }
                 else
                     if (currentPage=="galaxy") {
-                        let d;
-                        let maxFleetSlots=0;
-                        let maxExpeditionsSlots=0;
-
-                        d = window.OGInfoCompteStorage.getFleetSlotCapacities();
-                        if (d!=null) {
-                            if (d.fleet!=null) maxFleetSlots = d.fleet;
-                            if (d.expedition!=null) maxExpeditionsSlots = d.expedition;
-                        }
-                        if(maxFleetSlots==0)
-                            showNotification("maxFleetSlots not defined "+maxFleetSlots,"error","MaxSlot");
-                        let fleetList=0;
-                        if (document.querySelector("table#eventContent tbody tr.eventFleet")!=null) {
-                            if(document.querySelectorAll('table#eventContent tbody tr.eventFleet[data-return-flight="true"], table#eventContent tbody tr.eventFleet[data-mission-type="4"]')!=null)
-                            {
-                                fleetList=Array.from(document.querySelectorAll('table#eventContent tbody tr.eventFleet[data-return-flight="true"], table#eventContent tbody tr.eventFleet[data-mission-type="4"]')).filter(row => {
-                                    const spn = row.querySelector("td.countDown span");
-                                    return spn && spn.textContent.trim().toLowerCase()!="done" && spn.textContent.trim().toLowerCase()!="terminé";
-                                }).length;
-
-                            }
-                        }
-                        let FleetSlots = maxFleetSlots - fleetList;
-                        let PlanetData={
-                            Data : []
-                        };
-                        document.querySelectorAll('.galaxyTable .galaxyRow.ctContentRow.inactive_filter:not(.vacation_filter)').forEach(row => {  //
-                            let coords = row.querySelector('.htmlTooltip h1 span')?.innerText || '';
-                            let planetName = row.querySelector('.cellPlanetName span')?.innerText || '';
-                            let playerName = row.querySelector('.cellPlayerName .playerName')?.childNodes[0].nodeValue.trim() || '';
-                            let pAttack = false;
-                            if (row.querySelector('.cellPlanet .microplanet div.fleetHostile')!=null)
-                                pAttack = true;
-                            let pBanned = false;
-                            if (row.querySelector('.cellPlayerName span.status_abbr_banned ')!=null)
-                                pBanned = true;
-
-                            let onclickAttr = row.querySelector('.cellPlanet a')?.getAttribute('onclick') || '';
-                            onclickAttr = onclickAttr.replace(/;return\s+false\s*;?$/,
-                                                              `; this.closest('.CellIna').style.display='none'; return false;`);
-                            let ranking = row.querySelector('.cellPlayerName .ogl-ranking')?.innerText.trim() || '';
-
-                            let statusSpan = row.querySelector('.cellPlayerName pre span');
-                            let status = '';
-                            if (statusSpan) {
-                                let statusText = statusSpan.innerText.trim();
-                                let tooltip = statusSpan.getAttribute('data-tooltip-title') || '';
-                                status = `${statusText} - ${tooltip}`.trim();
-                            }
-
-                            let planetImgDiv = row.querySelector('.cellPlanet .microplanet');
-                            let planetImage = '';
-                            if (planetImgDiv) {
-                                let bgStyle = planetImgDiv.style.backgroundImage;
-                                // Nettoyage de url("...") → juste l’URL
-                                planetImage = bgStyle.replace(/^url\(["']?/, '').replace(/["']?\)$/, '');
-                            }
-
-                            if (playerName!="" && !(pAttack) && !(pBanned))
-                                PlanetData.Data.push( {
-                                    coords,
-                                    planetName,
-                                    planetImage,
-                                    playerName,
-                                    ranking,
-                                    onclickAttr,
-                                    status
-                                });
-                        });
-                        if (PlanetData.Data.length === 0) {
-                            const nextGalaxyButton = document.querySelector(".galaxy_icons.next.ipiHintable");
-                            if (nextGalaxyButton) {
-                                nextGalaxyButton.click();
-                            } else {
-                                console.error("Bouton de passage à la galaxie suivante introuvable.");
-                                showNotification("Impossible de passer à la galaxie suivante : bouton introuvable.","error","Galaxy");
-                            }
-                            break;
-                        }
-                        //console.log(PlanetData);
-                        // HTML
-                        let catchInaHTML = '<div class="CatchIna" style=\"display:flex;garp:5px;\"><div class="CatchNbSlots" style="width:34px;height:34px;margin:4px;display:flex;justify-content:center;align-items:flex-end;position:relative;color: yellow;font-size: xx-large;"><span>'+FleetSlots+'</span></div>';
-                        PlanetData.Data.forEach(item => {
-                            let cellHTML = `
-        <div class="CellIna" style="margin:4px;">
-            <a href="javascript:void(0);" onclick="${item.onclickAttr}" title="${item.playerName} ${item.ranking} (${item.status})<br>${item.planetName}">
-                <div class="PlanetIna" style="width:34px;height:34px;display:flex;justify-content:center;align-items:flex-end;position:relative;background-image: url('${item.planetImage}'); background-size: contain;background-repeat:no-repeat;background-position:center;">
-                    <div class="CoordIna fleetHostile" style="font-size:8px;color:white; background:rgba(0,0,0,0.5);width:100%;text-align:center;position:absolute;bottom:0;left:0;"><span>${item.coords}</span></div>
-                </div>
-            </a>
-        </div>
-`;
-                            catchInaHTML += cellHTML;
-                        });
-                        catchInaHTML += '</div>';
-                     if (document.querySelector("div#inhalt")!=null) {
-                         let v;
-                         if(document.querySelector("div#expeditionDebrisSlotActions")!=null)
-                             v=document.querySelector("div#expeditionDebrisSlotActions").innerHTML;
-                         if(document.querySelector("div.CatchIna")) {
-                             document.querySelector("div.CatchIna").remove();
-                         }
-                         let divcontainer=  document.createElement("div");
-                         divcontainer.innerHTML=catchInaHTML;
-                         document.querySelector("div#galaxycomponent").insertBefore(divcontainer,document.querySelector("div#inhalt"));
-                        }
-                    SendSpyProbes();
+                        const galaxyInput = document.getElementById("galaxy_input");
+                        const systemInput = document.getElementById("system_input");
+                        const G = galaxyInput ? Number(galaxyInput.value) || 1 : 1;
+                        const S = systemInput ? Number(systemInput.value) || 1 : 1;
+                        if (ScanAndPrepareIna(G, S))
+                            SendSpyProbes();
 
 					}
                 else
