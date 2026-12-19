@@ -1,8 +1,8 @@
 
 window.OGInfoCompteStorage = (function() {
   const ROOT_KEY = "OGInfoCompteStorageData"; 
-  const VERSION = "1.0.85";
-  const VERSION_DATE = "19/12/2026 22:21";
+  const VERSION = "1.0.86";
+  const VERSION_DATE = "19/12/2026 22:40";
   const LEGACY_FLEET_CAPACITIES_PATH = "OGInfoCompte.DataComplement.DataF";
   const MAX_FLEET_SLOT_FIELD = "MaxNbFleetSlot";
   const MAX_EXPEDITION_SLOT_FIELD = "MaxNbExpeditions";
@@ -2084,6 +2084,7 @@ if (document.readyState === "loading") {
   const DATA_SCAN_STORAGE_KEY = "apiMonitorDataScanStateV1";
   const DATA_SCAN_GALAXY_STORAGE_PATH = "OGInfoCompte.DataScan.OGNumGalaxy";
   const DATA_SCAN_SYSTEM_STORAGE_PATH = "OGInfoCompte.DataScan.OGNumSystem";
+  const DATA_TARGETS_STORAGE_PATH = "OGInfoCompte.Targets";
   const ACTIVITY_MIN_DELAY_STORAGE_KEY = "OGInfoCompte.MonitorApi.ActivityMinDelay";
   const DEFAULT_ACTIVITY_MIN_DELAY = 200;
   const MAX_ACTIVITY_MIN_DELAY = 2147483147;
@@ -2800,21 +2801,30 @@ if (document.readyState === "loading") {
   const dataControlsRow = document.createElement("div");
   Object.assign(dataControlsRow.style, {
     display: "grid",
-    gridTemplateColumns: "22px minmax(0, 1fr) 32px minmax(0, 1fr)",
+    gridTemplateColumns: "48px minmax(0, 1fr) 32px minmax(0, 1fr)",
     alignItems: "center",
     gap: "3px",
     marginBottom: "2px"
   });
 
   const dataScanCounter = document.createElement("span");
-  dataScanCounter.textContent = "0";
-  dataScanCounter.title = "Nombre d'appels ScanDataAndImport";
+  const dataScanCallCount = document.createElement("span");
+  const dataTargetCount = document.createElement("span");
+  dataScanCallCount.textContent = "0";
+  dataTargetCount.textContent = "0";
+  dataScanCounter.title = "Appels DATA (targets collectés)";
+  dataScanCounter.append(
+    dataScanCallCount,
+    document.createTextNode(" ("),
+    dataTargetCount,
+    document.createTextNode(")")
+  );
   Object.assign(dataScanCounter.style, {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     boxSizing: "border-box",
-    width: "22px",
+    width: "48px",
     height: "20px",
     color: "#ff0",
     font: "bold 10px monospace",
@@ -2825,6 +2835,9 @@ if (document.readyState === "loading") {
     borderRadius: "3px",
     background: "#202a36"
   });
+  dataTargetCount.style.color = "#39ff14";
+  dataTargetCount.style.fontWeight = "bold";
+  dataTargetCount.style.textShadow = "0 0 4px #39ff14";
 
   const dataTimeRefreshInput = document.createElement("input");
   dataTimeRefreshInput.type = "text";
@@ -2918,6 +2931,7 @@ if (document.readyState === "loading") {
     dataGalaxySelect,
     dataSystemInput
   );
+  refreshDataTargetCount();
 
   const dataElapsedLabel = document.createElement("div");
   const dataElapsedTimeValue = document.createElement("span");
@@ -2977,8 +2991,71 @@ if (document.readyState === "loading") {
     }
   }
 
+  function getStoredDataTargets() {
+    try {
+      const targets = window.OGInfoCompteStorage.get(DATA_TARGETS_STORAGE_PATH);
+      if (targets === null) {
+        window.OGInfoCompteStorage.set(DATA_TARGETS_STORAGE_PATH, []);
+        return [];
+      }
+      if (!Array.isArray(targets)
+          || targets.some(target => !target
+            || typeof target !== "object"
+            || typeof target.coords !== "string"
+            || target.coords.trim() === "")) {
+        throw new Error("Le format de OGInfoCompte.Targets est invalide.");
+      }
+      return targets;
+    } catch (error) {
+      console.error("Impossible de lire les targets DATA mémorisés.", error);
+      showNotification("Impossible de lire les targets DATA mémorisés.", "error", "DATA");
+      return null;
+    }
+  }
+
+  function updateDataTargetCount(count) {
+    dataTargetCount.textContent = String(count);
+  }
+
+  function refreshDataTargetCount() {
+    const targets = getStoredDataTargets();
+    if (targets === null) return false;
+    updateDataTargetCount(targets.length);
+    return true;
+  }
+
+  function mergeDataTargets(targets) {
+    const storedTargets = getStoredDataTargets();
+    if (storedTargets === null) return false;
+
+    const targetsByCoords = new Map(
+      storedTargets.map(target => [target.coords, target])
+    );
+    targets.forEach(target => {
+      if (!target || typeof target !== "object"
+          || typeof target.coords !== "string"
+          || target.coords.trim() === "") {
+        console.error("Target DATA invalide :", target);
+        showNotification("Une target DATA est invalide et n'a pas été mémorisée.", "error", "DATA");
+        return;
+      }
+      targetsByCoords.set(target.coords, target);
+    });
+
+    const mergedTargets = Array.from(targetsByCoords.values());
+    try {
+      window.OGInfoCompteStorage.set(DATA_TARGETS_STORAGE_PATH, mergedTargets);
+      updateDataTargetCount(mergedTargets.length);
+      return true;
+    } catch (error) {
+      console.error("Impossible de mémoriser les targets DATA.", error);
+      showNotification("Impossible de mémoriser les targets DATA.", "error", "DATA");
+      return false;
+    }
+  }
+
   function updateDataScanCounter(count) {
-    dataScanCounter.textContent = String(count);
+    dataScanCallCount.textContent = String(count);
   }
 
   function formatDataScanElapsed(elapsedMs) {
@@ -3240,6 +3317,13 @@ if (document.readyState === "loading") {
         const state = readDataScanState();
         if (!state || !state.active) return;
         if (!state.initialPending) {
+          const scanResult = window.ScanForIna(state.galaxy, state.system);
+          if (!mergeDataTargets(scanResult.Targets)) {
+            dataSwitch.input.checked = false;
+            dataSwitch.sync();
+            stopDataScan();
+            return;
+          }
           const delay = state.refresh + Math.floor(Math.random() * 501);
           dataScanWaitMs = delay;
           updateDataScanElapsed();
